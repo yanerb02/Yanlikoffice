@@ -828,7 +828,7 @@ function viewKalender(){
 function arsipListHTML(){
   const q=arsipQ.toLowerCase();
   const ds=S.arsip.filter(d=>!q|| (d.judul+' '+d.ringkas+' '+d.tag.join(' ')).toLowerCase().includes(q));
-  return ds.length? ds.map(d=>'<div class="doc"><div class="tagrow"><span class="chip">'+esc(d.jenis)+'</span><span class="chip">'+d.tahun+'</span>'+d.tag.map(t=>'<span class="chip">#'+esc(t)+'</span>').join('')+(d.contoh?'<span class="contoh">contoh</span>':'')+'</div>'+
+  return ds.length? ds.map(d=>'<div class="doc"><div class="tagrow"><span class="chip">'+esc(d.jenis)+'</span>'+(d.tahun?'<span class="chip">'+esc(d.tahun)+'</span>':'')+d.tag.map(t=>'<span class="chip">#'+esc(t)+'</span>').join('')+(d.contoh?'<span class="contoh">contoh</span>':'')+'</div>'+
     '<div class="ttl">'+esc(d.judul)+'</div><p>'+esc(d.ringkas)+'</p>'+(d.link?'<div class="tagrow" style="align-items:center"><a href="'+esc(d.link)+'" target="_blank" rel="noopener" style="font-size:12px;font-weight:700;color:var(--accent)">Buka file asli</a>'+(SERVER?'<button class="btn ghost" style="padding:3px 8px;font-size:11.5px" data-reread="'+esc(d.id)+'">Baca ulang dengan AI</button>':'')+'</div>':'')+'</div>').join('') : '<div class="empty">Tidak ada dokumen yang cocok.</div>';
 }
 function viewArsip(){

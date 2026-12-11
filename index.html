@@ -1,4 +1,3 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Kantor Yanlik</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="claude:search" content="Prototipe kantor virtual 3D berisi tim agent AI yang membantu pekerjaan Bagian Organisasi: menerima permintaan dari surat, WhatsApp, atau datang langsung, mencari rujukan di arsip, menyusun draf balasan, lalu menunggu persetujuan. Ada kalender tenggat tahunan, rak arsip simulasi RAG, dan skema database. Tampilan isometrik seperti gim simulasi kantor.">
@@ -351,6 +350,10 @@ const ARSIP_CONTOH = [
 
 /* ============ STATE ============ */
 const KEY='kantorYanlik.v1';
+/* Mode tersambung: aktif otomatis kalau halaman dijalankan sebagai web app Apps Script */
+const SERVER = !!(window.google && google.script && google.script.run);
+function srv(fn){ const args=[].slice.call(arguments,1); return new Promise((res,rej)=>{ const r=google.script.run.withSuccessHandler(res).withFailureHandler(rej); r[fn].apply(r,args); }); }
+function errMsg(e){ return (e&&e.message)||String(e); }
 let S;
 function seedState(){
   const now=Date.now();
@@ -379,7 +382,7 @@ function load(){
   try{ const raw=localStorage.getItem(KEY); if(raw){ S=JSON.parse(raw); if(S&&S.tasks) return; } }catch(e){}
   seedState();
 }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+function save(){ if(SERVER) return; try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 
 /* ============ UTIL ============ */
 const BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
@@ -391,7 +394,7 @@ function jam(d){ d=new Date(d); return String(d.getHours()).padStart(2,'0')+':'+
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function short(s,n=46){ s=String(s); return s.length>n? s.slice(0,n-1)+'…':s; }
 const $=s=>document.querySelector(s);
-const AG = Object.fromEntries(AGENTS.map(a=>[a.id,a])); AG.ryan=RYAN;
+const AG = Object.fromEntries(AGENTS.map(a=>[a.id,a])); AG.ryan=RYAN; AG.sistem={id:'sistem',nama:'Sistem',tim:'pantau',peran:''};
 function teamColor(id){ return TEAMS[(AG[id]||RYAN).tim].warna; }
 function daysTo(d){ const a=new Date(); a.setHours(0,0,0,0); const b=new Date(d); b.setHours(0,0,0,0); return Math.round((b-a)/864e5); }
 
@@ -592,6 +595,7 @@ function stepAgent(p,dt){
     if(d<.04){ p.x=tx; p.z=tz; p.si++; p.walk=false; if(st.face!=null) p.face=st.face; }
     else { const s=Math.min(d,3.2*dt); p.x+=dx/d*s; p.z+=dz/d*s; p.face=Math.atan2(dx,dz); p.walk=true; } }
   else if(st.wait!=null){ p.walk=false; p.t+=dt; if(p.t>=st.wait){ p.t=0; p.si++; } }
+  else if(st.call){ p.walk=false; if(!st._s){ st._s=true; st.call(()=>{ st._d=true; }); } if(st._d) p.si++; }
   else if(st.do){ try{ st.do(); }catch(err){ console.error(err); } p.si++; }
 }
 function goHome(p){ return {move:p.home, face:p.def.id==='sekar'?0:Math.PI}; }
@@ -606,6 +610,18 @@ function jobRoute(task){
 }
 function jobWork(task,isRev){
   const p=people[task.agent]; const steps=[];
+  if(SERVER){
+    steps.push({do:()=>{ setStatus(task,isRev?'revisi':'rujukan'); log(p.def.id,isRev?'merevisi draf sesuai catatan Ryan':'mencari rujukan di rak arsip untuk "'+short(task.perihal,40)+'"'); }});
+    if(!isRev) steps.push({move:RAK,face:Math.PI},{do:()=>setStatus(task,'menyusun')});
+    steps.push({call:done=>srv('processTask',task.id).then(r=>{ task.draf=r.draf; task.rujukan=r.rujukan||[]; done(); }).catch(e=>{ task._err=errMsg(e); done(); })});
+    steps.push({do:()=>{
+      if(task._err){ log('sistem','gagal memproses '+task.id+': '+task._err); task._err=null; setStatus(task,'antre'); p.cur=[goHome(p)]; p.si=-1; return; }
+      if(!isRev) log('mira','menyerahkan '+task.rujukan.length+' rujukan; '+p.def.nama+' selesai menyusun dengan AI');
+    }});
+    if(!isRev) steps.push(goHome(p));
+    steps.push({wait:1},{move:RYAN_VISIT,face:Math.PI},{wait:.7},{do:()=>{ setStatus(task,'butuh'); log(p.def.id,'menyerahkan draf ke Ryan, menunggu persetujuan'); }},goHome(p));
+    p.jobs.push(steps); return;
+  }
   if(!isRev){
     steps.push({do:()=>{ setStatus(task,'rujukan'); log(p.def.id,'mencari rujukan di rak arsip untuk "'+short(task.perihal,40)+'"'); }},
       {move:RAK,face:Math.PI},{wait:1.3},
@@ -735,6 +751,17 @@ function bindForm(){
     const sumber=f.querySelector('input[name=sumber]:checked').value; const pd=$('#fPd').value.trim(); const perihal=per.value.trim();
     if(!pd||!perihal) return;
     const file=$('#fFile').files[0];
+    if(SERVER){
+      const btn=f.querySelector('button[type=submit]'); btn.disabled=true; route.textContent='Mengirim…';
+      const kirim=fo=>srv('addTask',{sumber,pd,perihal,tenggat:$('#fTenggat').value,file:fo}).then(t=>{
+        S.tasks.unshift(t); jobRoute(t); f.reset(); $('#fFileWrap').hidden=false; route.textContent='Masuk. Lihat Sekar mengantar ke timnya.'; btn.disabled=false; filt='semua'; dirty();
+      }).catch(e=>{ route.textContent='Gagal mengirim: '+errMsg(e); btn.disabled=false; });
+      if(file){
+        if(file.size>20*1024*1024){ route.textContent='Lampiran terlalu besar, maksimal 20 MB.'; btn.disabled=false; return; }
+        const rd=new FileReader(); rd.onload=()=>kirim({name:file.name,mime:file.type||'application/octet-stream',data:String(rd.result).split(',')[1]}); rd.readAsDataURL(file);
+      } else kirim(null);
+      return;
+    }
     const t=mkTask({sumber,pd,perihal,tenggat:$('#fTenggat').value,file:file?file.name:''});
     S.tasks.unshift(t); save(); jobRoute(t);
     f.reset(); $('#fFileWrap').hidden=false; route.textContent='Masuk. Lihat Sekar berjalan mengantar ke timnya.'; filt='semua'; dirty();
@@ -793,8 +820,9 @@ function viewArsip(){
 function bindArsip(){
   $('#aq').addEventListener('input',e=>{ arsipQ=e.target.value; $('#arsipList').innerHTML=arsipListHTML(); });
   $('#fArsip').addEventListener('submit',e=>{ e.preventDefault();
-    S.arsip.unshift({id:'a'+Date.now(),judul:$('#aJudul').value.trim(),jenis:$('#aJenis').value,tahun:+$('#aTahun').value||2026,tag:[$('#aTag').value],ringkas:$('#aRingkas').value.trim()});
-    save(); log('mira','menambahkan dokumen baru ke rak arsip'); e.target.reset(); $('#arsipList').innerHTML=arsipListHTML(); });
+    const doc={id:'a'+Date.now(),judul:$('#aJudul').value.trim(),jenis:$('#aJenis').value,tahun:+$('#aTahun').value||2026,tag:[$('#aTag').value],ringkas:$('#aRingkas').value.trim()};
+    if(SERVER) srv('addArsip',doc).then(id=>{ doc.id=id; }).catch(err=>log('sistem','gagal menyimpan arsip: '+errMsg(err)));
+    S.arsip.unshift(doc); save(); log('mira','menambahkan dokumen baru ke rak arsip'); e.target.reset(); $('#arsipList').innerHTML=arsipListHTML(); });
 }
 function viewDB(){
   const sch=[
@@ -811,8 +839,10 @@ function viewDB(){
   '<div class="tbl-wrap"><table><thead><tr><th>Sheet</th><th>Kolom</th><th>Catatan</th></tr></thead><tbody>'+sch.map(r=>'<tr><td><b>'+r[0]+'</b></td><td><code>'+r[1]+'</code></td><td>'+r[2]+'</td></tr>').join('')+'</tbody></table></div>'+
   '<div class="sec-h"><h2>Alur data</h2></div>'+
   '<div class="flow"><span>Inbox</span><i>→</i><span>Sheet Tugas</span><i>→</i><span>Apps Script</span><i>→</i><span>Cari di Arsip</span><i>→</i><span>AI susun draf</span><i>→</i><span>Butuh kamu</span><i>→</i><span>Disetujui + Log</span></div>'+
-  '<div class="note">Sekarang data prototipe hanya tersimpan di browser ini. Tombol di bawah menyalin seluruh isinya sebagai JSON, bentuknya sama dengan kolom sheet di atas, jadi nanti tinggal dipindah.</div>'+
-  '<div class="actions"><button class="btn" id="copyJson">Salin data (JSON)</button><button class="btn danger" id="resetData">'+(resetArm?'Klik lagi untuk konfirmasi':'Kembalikan data contoh')+'</button></div>';
+  (SERVER
+    ? '<div class="note"><b>Mode tersambung.</b> Semua data dibaca dan ditulis ke Google Sheets kamu. Draf disusun Gemini lewat Apps Script.</div><div class="actions"><button class="btn" id="copyJson">Salin data (JSON)</button></div>'
+    : '<div class="note">Ini mode demo: data hanya tersimpan di browser ini dan draf disusun dari templat. Jalankan file ini dari Apps Script supaya tersambung ke Sheets dan Gemini.</div>'+
+      '<div class="actions"><button class="btn" id="copyJson">Salin data (JSON)</button><button class="btn danger" id="resetData">'+(resetArm?'Klik lagi untuk konfirmasi':'Kembalikan data contoh')+'</button></div>');
 }
 function viewLog(){
   const ls=S.logs.slice().reverse();
@@ -832,7 +862,7 @@ function openTask(id){
     (t.file?'<div class="note">Lampiran: <b>'+esc(t.file)+'</b> (prototipe belum membaca isi file)</div>':'')+
     (refs.length?'<div class="sec-h"><h2>Rujukan dari arsip</h2><span>ditemukan Mira</span></div><div class="refs">'+refs.map(({r,d})=>'<div class="ref"><span>'+esc(d.judul)+'<br><small>'+esc(d.jenis)+' · '+d.tahun+'</small></span><span style="display:grid;gap:3px;justify-items:end"><small>'+Math.round(r.skor*100)+'% cocok</small><span class="bar"><i style="width:'+Math.round(r.skor*100)+'%"></i></span></span></div>').join('')+'</div>':'')+
     (t.draf
-      ? '<div class="sec-h"><h2>Draf</h2><span>dari templat · simulasi AI</span></div><textarea class="draf" id="drafTxt" '+(t.status==='butuh'?'':'readonly')+'>'+esc(t.draf)+'</textarea>'
+      ? '<div class="sec-h"><h2>Draf</h2><span>'+(SERVER?'disusun AI · periksa sebelum disetujui':'dari templat · simulasi AI')+'</span></div><textarea class="draf" id="drafTxt" '+(t.status==='butuh'?'':'readonly')+'>'+esc(t.draf)+'</textarea>'
       : '<div class="empty">'+esc(a.nama)+' sedang mengerjakan. Status: '+STATUS[t.status]+'.</div>')+
     (t.revisi.length?'<div class="hist">'+t.revisi.map((r,i)=>'<span>Revisi '+(i+1)+' · '+jam(r.t)+': '+esc(r.catatan)+'</span>').join('')+'</div>':'')+
     (t.status==='butuh'
@@ -852,18 +882,25 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-close-card]')){ selectAgent(null); return; }
   if(e.target.closest('[data-close]') || e.target.id==='modal'){ closeModal(); return; }
   const ap=e.target.closest('[data-approve]'); if(ap){ const t=S.tasks.find(x=>x.id===ap.dataset.approve); const tx=$('#drafTxt'); if(tx) t.draf=tx.value;
-    t.status='selesai'; t.disetujui=new Date().toISOString(); save(); log('ryan','menyetujui draf "'+short(t.perihal,40)+'"'); closeModal(); dirty(); return; }
+    t.status='selesai'; t.disetujui=new Date().toISOString(); save(); log('ryan','menyetujui draf "'+short(t.perihal,40)+'"');
+    if(SERVER) srv('approveTask',t.id,t.draf).then(()=>srv('getState')).then(st=>{ S.arsip=st.arsip; dirty(); }).catch(err=>log('sistem','gagal menyimpan persetujuan: '+errMsg(err)));
+    closeModal(); dirty(); return; }
   const rv=e.target.closest('[data-revise]'); if(rv){ const t=S.tasks.find(x=>x.id===rv.dataset.revise); const note=$('#revNote').value.trim();
     if(!note){ $('#revNote').focus(); $('#revNote').placeholder='Isi dulu catatannya, biar agent tahu apa yang diubah'; return; }
     const tx=$('#drafTxt'); if(tx) t.draf=tx.value; t.revisi.push({t:new Date().toISOString(),catatan:note}); t.status='revisi'; save();
-    log('ryan','mengembalikan draf ke '+AG[t.agent].nama+': '+note); jobWork(t,true); closeModal(); dirty(); return; }
+    log('ryan','mengembalikan draf ke '+AG[t.agent].nama+': '+note);
+    if(SERVER) srv('reviseTask',t.id,note,t.draf).then(()=>jobWork(t,true)).catch(err=>log('sistem','gagal mengirim revisi: '+errMsg(err)));
+    else jobWork(t,true);
+    closeModal(); dirty(); return; }
   if(e.target.closest('[data-copy]')){ const tx=$('#drafTxt'); if(!tx) return; const b=e.target.closest('[data-copy]');
     const done=()=>{ b.textContent='Tersalin'; setTimeout(()=>b.textContent='Salin teks',1500); };
     try{ navigator.clipboard.writeText(tx.value).then(done,()=>{ tx.select(); }); }catch(err){ tx.select(); } return; }
-  const del=e.target.closest('[data-del]'); if(del){ if(del.dataset.arm){ S.tasks=S.tasks.filter(x=>x.id!==del.dataset.del); save(); closeModal(); dirty(); } else { del.dataset.arm='1'; del.textContent='Klik lagi untuk hapus'; } return; }
+  const del=e.target.closest('[data-del]'); if(del){ if(del.dataset.arm){ if(SERVER) srv('deleteTask',del.dataset.del).catch(err=>log('sistem','gagal menghapus: '+errMsg(err))); S.tasks=S.tasks.filter(x=>x.id!==del.dataset.del); save(); closeModal(); dirty(); } else { del.dataset.arm='1'; del.textContent='Klik lagi untuk hapus'; } return; }
   const mu=e.target.closest('[data-mulai]'); if(mu){ const k=KALENDER.find(x=>x.id===mu.dataset.mulai);
-    const t=mkTask({sumber:'rutin',pd:'Seluruh perangkat daerah',perihal:'Permintaan data '+k.nama.toLowerCase()+' tahun 2027',tenggat:addDays(k.tenggat,-30).toISOString().slice(0,10),agent:k.agent,topik:/survei/i.test(k.nama)?'skm':/forum/i.test(k.nama)?'fkp':'evaluasi'});
-    S.tasks.unshift(t); save(); log('joko','menyalakan tugas rutin: '+k.nama); jobRoute(t); goTab('tugas'); return; }
+    const data={sumber:'rutin',pd:'Seluruh perangkat daerah',perihal:'Permintaan data '+k.nama.toLowerCase()+' tahun 2027',tenggat:addDays(k.tenggat,-30).toISOString().slice(0,10),agent:k.agent,topik:/survei/i.test(k.nama)?'skm':/forum/i.test(k.nama)?'fkp':'evaluasi'};
+    log('joko','menyalakan tugas rutin: '+k.nama);
+    if(SERVER){ srv('addTask',data).then(t=>{ S.tasks.unshift(t); jobRoute(t); dirty(); }).catch(err=>log('sistem','gagal membuat tugas: '+errMsg(err))); goTab('tugas'); return; }
+    const t=mkTask(data); S.tasks.unshift(t); save(); jobRoute(t); goTab('tugas'); return; }
   if(e.target.id==='copyJson'){ const b=e.target; const txt=JSON.stringify({tugas:S.tasks,arsip:S.arsip,log:S.logs},null,2);
     try{ navigator.clipboard.writeText(txt).then(()=>{ b.textContent='Tersalin'; },()=>{ b.textContent='Gagal menyalin'; }); }catch(err){ b.textContent='Gagal menyalin'; } return; }
   if(e.target.id==='resetData'){ if(!resetArm){ resetArm=true; $('#tabbody').dataset.tab=''; renderAll(); return; }
@@ -902,15 +939,19 @@ try{
 }catch(e){}
 
 /* ============ MULAI ============ */
-load();
+if(SERVER){ S={seq:1,tasks:[],arsip:[],logs:[]}; const sub=document.querySelector('.brand p'); if(sub) sub.textContent='Bagian Organisasi · Setda Kab. Indragiri Hulu'; }
+else load();
 renderAll();
 if(has3D){
-  try{ build3D(); resumeJobs(); requestAnimationFrame(frame); }
+  try{
+    build3D(); requestAnimationFrame(frame);
+    if(SERVER) srv('getState').then(st=>{ S=Object.assign({seq:1},st); renderAll(); resumeJobs(); })
+      .catch(err=>{ S.logs.push({t:new Date().toISOString(),a:'sistem',msg:'Gagal memuat data: '+errMsg(err)}); renderAll(); });
+    else resumeJobs();
+  }
   catch(err){ console.error(err); stage.insertAdjacentHTML('beforeend','<div class="empty" style="position:absolute;inset:40px">Tampilan 3D tidak bisa dimuat di perangkat ini. Panel kerja tetap berfungsi.</div>'); }
 } else {
   stage.insertAdjacentHTML('beforeend','<div class="empty" style="position:absolute;inset:40px">Pustaka 3D gagal dimuat. Panel kerja tetap berfungsi.</div>');
 }
 })();
 </script>
-
-</body></html>

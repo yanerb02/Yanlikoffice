@@ -373,7 +373,7 @@ const CFG=getCfg();
 const SERVER = GAS || !!(CFG && CFG.url && CFG.pin);
 function callApi(cfg,fn,args){
   return fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:fn,args:args,pin:cfg.pin})})
-    .catch(()=>{ throw new Error('Tidak bisa menghubungi Apps Script. Cek link /exec dan pastikan aksesnya "Anyone".'); })
+    .catch(()=>{ throw new Error('Apps Script tidak memberi balasan yang bisa dibaca. Kalau sebelumnya sudah tersambung, biasanya karena prosesnya terlalu lama atau skrip error: cek menu Eksekusi di Apps Script. Kalau belum pernah tersambung, cek link /exec dan akses "Anyone".'); })
     .then(r=>{ if(!r.ok) throw new Error('Server membalas '+r.status); return r.json(); })
     .then(j=>{ if(!j.ok) throw new Error(j.error||'Galat tanpa pesan'); return j.data; });
 }
@@ -829,7 +829,7 @@ function arsipListHTML(){
   const q=arsipQ.toLowerCase();
   const ds=S.arsip.filter(d=>!q|| (d.judul+' '+d.ringkas+' '+d.tag.join(' ')).toLowerCase().includes(q));
   return ds.length? ds.map(d=>'<div class="doc"><div class="tagrow"><span class="chip">'+esc(d.jenis)+'</span><span class="chip">'+d.tahun+'</span>'+d.tag.map(t=>'<span class="chip">#'+esc(t)+'</span>').join('')+(d.contoh?'<span class="contoh">contoh</span>':'')+'</div>'+
-    '<div class="ttl">'+esc(d.judul)+'</div><p>'+esc(d.ringkas)+'</p>'+(d.link?'<a href="'+esc(d.link)+'" target="_blank" rel="noopener" style="font-size:12px;font-weight:700;color:var(--accent)">Buka file asli</a>':'')+'</div>').join('') : '<div class="empty">Tidak ada dokumen yang cocok.</div>';
+    '<div class="ttl">'+esc(d.judul)+'</div><p>'+esc(d.ringkas)+'</p>'+(d.link?'<div class="tagrow" style="align-items:center"><a href="'+esc(d.link)+'" target="_blank" rel="noopener" style="font-size:12px;font-weight:700;color:var(--accent)">Buka file asli</a>'+(SERVER?'<button class="btn ghost" style="padding:3px 8px;font-size:11.5px" data-reread="'+esc(d.id)+'">Baca ulang dengan AI</button>':'')+'</div>':'')+'</div>').join('') : '<div class="empty">Tidak ada dokumen yang cocok.</div>';
 }
 function viewArsip(){
   return '<div class="sec-h"><h2>Rak arsip (bahan RAG)</h2><span>'+S.arsip.length+' dokumen</span></div>'+
@@ -848,6 +848,15 @@ function viewArsip(){
     '<button class="btn primary" type="submit">Simpan ke arsip</button></form></details>'+
   '<div class="list" id="arsipList">'+arsipListHTML()+'</div>';
 }
+function upsertArsip(r){ const i=S.arsip.findIndex(x=>x.id===r.id); const d={id:r.id,judul:r.judul,jenis:r.jenis,tahun:r.tahun,tag:r.tag,ringkas:r.ringkas,link:r.link};
+  if(i>=0) S.arsip[i]=d; else S.arsip.unshift(d); const L=$('#arsipList'); if(L) L.innerHTML=arsipListHTML(); }
+function bacaArsipUI(r,say){ say=say||(()=>{}); const m=people.mira; let res;
+  const job=[{do:()=>log('mira','membawa "'+short(r.judul,40)+'" ke rak dan membacanya')},{move:RAK,face:Math.PI},
+    {call:done=>srv('bacaArsip',r.id).then(x=>{ res={r:x}; done(); },e=>{ res={err:e}; done(); })},
+    {do:()=>{ if(res.err){ log('sistem','Mira gagal membaca '+r.id+': '+errMsg(res.err)); say('File sudah tersimpan di arsip, tapi pembacaan AI gagal: '+errMsg(res.err)+' Coba lagi lewat tombol "Baca ulang dengan AI" di daftar.'); const L=$('#arsipList'); if(L) L.innerHTML=arsipListHTML(); return; }
+      upsertArsip(res.r); log('mira','selesai membaca "'+short(res.r.judul,40)+'" · '+res.r.panjang.toLocaleString('id-ID')+' karakter'); say('Selesai dibaca: '+res.r.judul); }}];
+  if(m){ job.push(goHome(m)); m.jobs.push(job); }
+  else srv('bacaArsip',r.id).then(x=>{ upsertArsip(x); say('Selesai dibaca: '+x.judul); },e=>say('Pembacaan AI gagal: '+errMsg(e))); }
 function bindArsip(){
   $('#aq').addEventListener('input',e=>{ arsipQ=e.target.value; $('#arsipList').innerHTML=arsipListHTML(); });
   $('#addBox').addEventListener('toggle',e=>{ arsipOpen=e.target.open; });
@@ -863,17 +872,12 @@ function bindArsip(){
         ringkas:ringkas||teks.slice(0,160)||'(Mode demo: isi file belum dibaca. Sambungkan ke Apps Script supaya AI membacanya.)'});
       save(); log('mira','menambahkan dokumen baru ke rak arsip'); f.reset(); msg.textContent='Tersimpan (mode demo).'; $('#arsipList').innerHTML=arsipListHTML(); return;
     }
-    btn.disabled=true; msg.textContent=file?'Mira membawa dokumen ke rak dan membacanya dengan AI. Bisa 10–60 detik…':'Menyimpan…';
-    const send=fo=>srv('addArsip',Object.assign({},doc,{file:fo})).then(r=>({r}),err=>({err}));
-    const after=res=>{
-      if(res.err){ log('sistem','gagal mengarsipkan: '+errMsg(res.err)); if(msg.isConnected){ msg.textContent='Gagal: '+errMsg(res.err); btn.disabled=false; } return; }
-      const r=res.r; S.arsip.unshift({id:r.id,judul:r.judul,jenis:r.jenis,tahun:r.tahun,tag:r.tag,ringkas:r.ringkas,link:r.link});
-      log('mira','mengarsipkan "'+short(r.judul,50)+'"'+(r.panjang?' · '+r.panjang.toLocaleString('id-ID')+' karakter teks':''));
-      if(msg.isConnected){ f.reset(); btn.disabled=false; msg.textContent='Tersimpan: '+r.judul; $('#arsipList').innerHTML=arsipListHTML(); }
-    };
-    const run=fo=>{ const m=people.mira;
-      if(m && fo){ let res; m.jobs.push([{move:RAK,face:Math.PI},{call:done=>send(fo).then(x=>{ res=x; done(); })},{do:()=>after(res)},goHome(m)]); }
-      else send(fo).then(after); };
+    btn.disabled=true; msg.textContent=file?'Mengunggah file…':'Menyimpan…';
+    const say=t=>{ if(msg.isConnected) msg.textContent=t; };
+    const run=fo=>srv('addArsip',Object.assign({},doc,{file:fo})).then(r=>{
+        upsertArsip(r); btn.disabled=false; if(msg.isConnected) f.reset();
+        if(r.perluBaca){ say('Tersimpan. Mira sedang membaca isinya dengan AI (bisa 30–90 detik)…'); bacaArsipUI(r,say); } else say('Tersimpan: '+r.judul);
+      }).catch(err=>{ btn.disabled=false; say('Gagal menyimpan: '+errMsg(err)); log('sistem','gagal mengarsipkan: '+errMsg(err)); });
     if(file){
       if(file.size>15*1024*1024){ msg.textContent='File terlalu besar, maksimal 15 MB.'; btn.disabled=false; return; }
       const rd=new FileReader(); rd.onload=()=>run({name:file.name,mime:file.type||'application/pdf',data:String(rd.result).split(',')[1]}); rd.readAsDataURL(file);
@@ -976,6 +980,7 @@ document.addEventListener('click',e=>{
     const done=()=>{ b.textContent='Tersalin'; setTimeout(()=>b.textContent='Salin teks',1500); };
     try{ navigator.clipboard.writeText(tx.value).then(done,()=>{ tx.select(); }); }catch(err){ tx.select(); } return; }
   const del=e.target.closest('[data-del]'); if(del){ if(del.dataset.arm){ if(SERVER) srv('deleteTask',del.dataset.del).catch(err=>log('sistem','gagal menghapus: '+errMsg(err))); S.tasks=S.tasks.filter(x=>x.id!==del.dataset.del); save(); closeModal(); dirty(); } else { del.dataset.arm='1'; del.textContent='Klik lagi untuk hapus'; } return; }
+  const rr=e.target.closest('[data-reread]'); if(rr){ const d=S.arsip.find(x=>x.id===rr.dataset.reread); if(d){ rr.disabled=true; rr.textContent='Mira membaca…'; bacaArsipUI(d,t=>{ const m=$('#aMsg'); if(m) m.textContent=t; }); } return; }
   const mu=e.target.closest('[data-mulai]'); if(mu){ const k=KALENDER.find(x=>x.id===mu.dataset.mulai);
     const data={sumber:'rutin',pd:'Seluruh perangkat daerah',perihal:'Permintaan data '+k.nama.toLowerCase()+' tahun 2027',tenggat:addDays(k.tenggat,-30).toISOString().slice(0,10),agent:k.agent,topik:/survei/i.test(k.nama)?'skm':/forum/i.test(k.nama)?'fkp':'evaluasi'};
     log('joko','menyalakan tugas rutin: '+k.nama);

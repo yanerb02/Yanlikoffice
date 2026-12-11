@@ -723,7 +723,7 @@ function renderAgentCard(){
 }
 
 /* ============ UI PANEL ============ */
-let tab='tugas', filt='semua', arsipQ='', pending=false, resetArm=false;
+let tab='tugas', filt='semua', arsipQ='', arsipOpen=false, pending=false, resetArm=false;
 function dirty(){ if(pending) return; pending=true; requestAnimationFrame(()=>{ pending=false; renderAll(); }); }
 function renderAll(){
   const butuh=S.tasks.filter(t=>t.status==='butuh').length, jalan=S.tasks.filter(t=>AKTIF.includes(t.status)).length;
@@ -829,27 +829,56 @@ function arsipListHTML(){
   const q=arsipQ.toLowerCase();
   const ds=S.arsip.filter(d=>!q|| (d.judul+' '+d.ringkas+' '+d.tag.join(' ')).toLowerCase().includes(q));
   return ds.length? ds.map(d=>'<div class="doc"><div class="tagrow"><span class="chip">'+esc(d.jenis)+'</span><span class="chip">'+d.tahun+'</span>'+d.tag.map(t=>'<span class="chip">#'+esc(t)+'</span>').join('')+(d.contoh?'<span class="contoh">contoh</span>':'')+'</div>'+
-    '<div class="ttl">'+esc(d.judul)+'</div><p>'+esc(d.ringkas)+'</p></div>').join('') : '<div class="empty">Tidak ada dokumen yang cocok.</div>';
+    '<div class="ttl">'+esc(d.judul)+'</div><p>'+esc(d.ringkas)+'</p>'+(d.link?'<a href="'+esc(d.link)+'" target="_blank" rel="noopener" style="font-size:12px;font-weight:700;color:var(--accent)">Buka file asli</a>':'')+'</div>').join('') : '<div class="empty">Tidak ada dokumen yang cocok.</div>';
 }
 function viewArsip(){
   return '<div class="sec-h"><h2>Rak arsip (bahan RAG)</h2><span>'+S.arsip.length+' dokumen</span></div>'+
   '<div class="note">Mira mencari di sini setiap ada tugas. Di prototipe pencocokannya pakai kata kunci + tag. Di versi asli pakai <b>embedding</b>, jadi surat yang maknanya mirip tetap ketemu walau kata-katanya beda.</div>'+
   '<input class="search" id="aq" placeholder="Cari judul, isi, atau tag…" value="'+esc(arsipQ)+'">'+
-  '<details class="add"><summary>Tambah dokumen ke arsip</summary><form id="fArsip">'+
-    '<label class="fld"><span>Judul</span><input id="aJudul" required placeholder="mis. Balasan: fasilitasi SOP Dinas Sosial"></label>'+
+  '<details class="add"'+(arsipOpen?' open':'')+' id="addBox"><summary>Tambah dokumen ke arsip</summary><form id="fArsip" autocomplete="off">'+
+    '<label class="fld"><span>Unggah PDF / foto surat (opsional)</span><input id="aFile" type="file" accept=".pdf,image/*"></label>'+
+    '<div class="note" style="padding:7px 10px">Kalau ada file, kolom lain boleh dikosongkan. Mira membaca isinya dengan AI lalu mengisi judul, ringkasan, tahun, PD, topik, dan teks lengkap.</div>'+
+    '<label class="fld"><span>Judul</span><input id="aJudul" placeholder="kosongkan kalau ada file"></label>'+
     '<div class="row2"><label class="fld"><span>Jenis</span><select id="aJenis"><option>Surat balasan</option><option>Surat masuk</option><option>Aturan</option><option>Laporan</option></select></label>'+
-    '<label class="fld"><span>Tahun</span><input id="aTahun" type="number" value="2026"></label></div>'+
-    '<label class="fld"><span>Topik</span><select id="aTag">'+['sop','probis','tnd','regulasi','skm','fkp','evaluasi','sp','pakaian','umum'].map(t=>'<option>'+t+'</option>').join('')+'</select></label>'+
-    '<label class="fld"><span>Ringkasan / isi pokok</span><textarea id="aRingkas" required></textarea></label>'+
+    '<label class="fld"><span>Tahun</span><input id="aTahun" type="number" placeholder="otomatis"></label></div>'+
+    '<label class="fld"><span>Topik</span><select id="aTag"><option value="otomatis">Otomatis (ditentukan AI)</option>'+['sop','probis','tnd','regulasi','skm','fkp','evaluasi','sp','pakaian','umum'].map(t=>'<option>'+t+'</option>').join('')+'</select></label>'+
+    '<label class="fld"><span>Ringkasan (opsional)</span><textarea id="aRingkas" style="min-height:48px"></textarea></label>'+
+    '<label class="fld"><span>Isi lengkap (opsional, kalau tidak ada file)</span><textarea id="aTeks" placeholder="Tempel isi surat di sini"></textarea></label>'+
+    '<div class="route" id="aMsg"></div>'+
     '<button class="btn primary" type="submit">Simpan ke arsip</button></form></details>'+
   '<div class="list" id="arsipList">'+arsipListHTML()+'</div>';
 }
 function bindArsip(){
   $('#aq').addEventListener('input',e=>{ arsipQ=e.target.value; $('#arsipList').innerHTML=arsipListHTML(); });
+  $('#addBox').addEventListener('toggle',e=>{ arsipOpen=e.target.open; });
   $('#fArsip').addEventListener('submit',e=>{ e.preventDefault();
-    const doc={id:'a'+Date.now(),judul:$('#aJudul').value.trim(),jenis:$('#aJenis').value,tahun:+$('#aTahun').value||2026,tag:[$('#aTag').value],ringkas:$('#aRingkas').value.trim()};
-    if(SERVER) srv('addArsip',doc).then(id=>{ doc.id=id; }).catch(err=>log('sistem','gagal menyimpan arsip: '+errMsg(err)));
-    S.arsip.unshift(doc); save(); log('mira','menambahkan dokumen baru ke rak arsip'); e.target.reset(); $('#arsipList').innerHTML=arsipListHTML(); });
+    const f=e.target, file=$('#aFile').files[0], msg=$('#aMsg'), btn=f.querySelector('button[type=submit]');
+    const judul=$('#aJudul').value.trim(), ringkas=$('#aRingkas').value.trim(), teks=$('#aTeks').value.trim();
+    let tag=$('#aTag').value;
+    if(!file && !judul){ msg.textContent='Isi judul, atau unggah file supaya AI yang mengisi.'; return; }
+    if(!file && tag==='otomatis') tag='umum';
+    const doc={judul,jenis:$('#aJenis').value,tahun:$('#aTahun').value||'',tag:[tag],ringkas,teks};
+    if(!SERVER){
+      S.arsip.unshift({id:'a'+Date.now(),judul:judul||file.name,jenis:doc.jenis,tahun:doc.tahun||new Date().getFullYear(),tag:[tag==='otomatis'?'umum':tag],
+        ringkas:ringkas||teks.slice(0,160)||'(Mode demo: isi file belum dibaca. Sambungkan ke Apps Script supaya AI membacanya.)'});
+      save(); log('mira','menambahkan dokumen baru ke rak arsip'); f.reset(); msg.textContent='Tersimpan (mode demo).'; $('#arsipList').innerHTML=arsipListHTML(); return;
+    }
+    btn.disabled=true; msg.textContent=file?'Mira membawa dokumen ke rak dan membacanya dengan AI. Bisa 10–60 detik…':'Menyimpan…';
+    const send=fo=>srv('addArsip',Object.assign({},doc,{file:fo})).then(r=>({r}),err=>({err}));
+    const after=res=>{
+      if(res.err){ log('sistem','gagal mengarsipkan: '+errMsg(res.err)); if(msg.isConnected){ msg.textContent='Gagal: '+errMsg(res.err); btn.disabled=false; } return; }
+      const r=res.r; S.arsip.unshift({id:r.id,judul:r.judul,jenis:r.jenis,tahun:r.tahun,tag:r.tag,ringkas:r.ringkas,link:r.link});
+      log('mira','mengarsipkan "'+short(r.judul,50)+'"'+(r.panjang?' · '+r.panjang.toLocaleString('id-ID')+' karakter teks':''));
+      if(msg.isConnected){ f.reset(); btn.disabled=false; msg.textContent='Tersimpan: '+r.judul; $('#arsipList').innerHTML=arsipListHTML(); }
+    };
+    const run=fo=>{ const m=people.mira;
+      if(m && fo){ let res; m.jobs.push([{move:RAK,face:Math.PI},{call:done=>send(fo).then(x=>{ res=x; done(); })},{do:()=>after(res)},goHome(m)]); }
+      else send(fo).then(after); };
+    if(file){
+      if(file.size>15*1024*1024){ msg.textContent='File terlalu besar, maksimal 15 MB.'; btn.disabled=false; return; }
+      const rd=new FileReader(); rd.onload=()=>run({name:file.name,mime:file.type||'application/pdf',data:String(rd.result).split(',')[1]}); rd.readAsDataURL(file);
+    } else run(null);
+  });
 }
 function viewDB(){
   const sch=[

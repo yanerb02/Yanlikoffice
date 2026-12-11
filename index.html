@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kantor Yanlik</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="claude:search" content="Prototipe kantor virtual 3D berisi tim agent AI yang membantu pekerjaan Bagian Organisasi: menerima permintaan dari surat, WhatsApp, atau datang langsung, mencari rujukan di arsip, menyusun draf balasan, lalu menunggu persetujuan. Ada kalender tenggat tahunan, rak arsip simulasi RAG, dan skema database. Tampilan isometrik seperti gim simulasi kantor.">
@@ -31,8 +36,9 @@
   --warn:#E3AA4E; --warn-soft:#3A2B12; --ok:#62BD82; --ok-soft:#15301F; --crit:#E57F6A; --crit-soft:#3A1D17;
   --info:#93AAEA; --info-soft:#1C2541; --stage:#16211F; --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25); color-scheme:dark}
 
+[hidden]{display:none!important}
 html,body{height:100%}
-body{background:var(--bg);color:var(--fg);font-family:var(--f-ui);font-size:14px;line-height:1.45}
+body{margin:0;-webkit-text-size-adjust:100%;background:var(--bg);color:var(--fg);font-family:var(--f-ui);font-size:14px;line-height:1.45}
 *{box-sizing:border-box}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -228,6 +234,8 @@ tr:last-child td{border-bottom:0}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 </style>
 
+</head>
+<body>
 <div class="app">
   <header class="top">
     <div class="brand">
@@ -998,3 +1006,6 @@ if(has3D){
 }
 })();
 </script>
+
+</body>
+</html>

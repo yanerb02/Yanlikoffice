@@ -1,0 +1,916 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Kantor Yanlik</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Prototipe kantor virtual 3D berisi tim agent AI yang membantu pekerjaan Bagian Organisasi: menerima permintaan dari surat, WhatsApp, atau datang langsung, mencari rujukan di arsip, menyusun draf balasan, lalu menunggu persetujuan. Ada kalender tenggat tahunan, rak arsip simulasi RAG, dan skema database. Tampilan isometrik seperti gim simulasi kantor.">
+<meta name="theme-color" content="#0F6E69">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kantor Yanlik">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: header bar, lalu dua kolom — panggung 3D (lebar) + panel kerja (400px); di HP ditumpuk. */
+:root{
+  --bg:#EDF1F0; --surface:#FFFFFF; --surface-2:#F4F7F6; --line:#D6DFDD; --fg:#14211F; --muted:#5B6D6A;
+  --accent:#0F6E69; --accent-ink:#FFFFFF; --accent-soft:#DCEEEC;
+  --warn:#A8670E; --warn-soft:#FBEED6; --ok:#2C7A47; --ok-soft:#E0F0E5; --crit:#B3412F; --crit-soft:#F8E3DE;
+  --info:#3B59A6; --info-soft:#E3E9F7; --stage:#DCE5E3; --shadow:0 1px 2px rgba(20,40,38,.06),0 6px 20px rgba(20,40,38,.06);
+  --f-ui:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --f-mono:'JetBrains Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0D1615; --surface:#141F1E; --surface-2:#1A2725; --line:#293936; --fg:#E3ECEA; --muted:#93A6A2;
+  --accent:#4DB6AC; --accent-ink:#062321; --accent-soft:#163533;
+  --warn:#E3AA4E; --warn-soft:#3A2B12; --ok:#62BD82; --ok-soft:#15301F; --crit:#E57F6A; --crit-soft:#3A1D17;
+  --info:#93AAEA; --info-soft:#1C2541; --stage:#16211F; --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0D1615; --surface:#141F1E; --surface-2:#1A2725; --line:#293936; --fg:#E3ECEA; --muted:#93A6A2;
+  --accent:#4DB6AC; --accent-ink:#062321; --accent-soft:#163533;
+  --warn:#E3AA4E; --warn-soft:#3A2B12; --ok:#62BD82; --ok-soft:#15301F; --crit:#E57F6A; --crit-soft:#3A1D17;
+  --info:#93AAEA; --info-soft:#1C2541; --stage:#16211F; --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25); color-scheme:dark}
+
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-ui);font-size:14px;line-height:1.45}
+*{box-sizing:border-box}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{height:100%;display:flex;flex-direction:column;gap:12px;padding-block:12px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* Header */
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;margin-right:auto}
+.brand canvas{width:40px;height:40px;border-radius:10px;flex:none}
+.brand h1{font-size:17px;font-weight:800;letter-spacing:-.01em;margin:0;line-height:1.15}
+.brand p{margin:0;font-size:12px;color:var(--muted)}
+.pillbtn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);
+  border-radius:10px;padding:8px 12px;font-weight:600;font-size:13px;white-space:nowrap}
+.pillbtn .n{font-variant-numeric:tabular-nums;font-weight:800;min-width:22px;text-align:center;border-radius:6px;padding:1px 6px;background:var(--surface-2)}
+.pillbtn.warn .n{background:var(--warn);color:#fff}
+.pillbtn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.pillbtn:hover{filter:brightness(.97)}
+
+/* Main */
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 410px;gap:12px}
+.stage{position:relative;border-radius:16px;overflow:hidden;background:var(--stage);min-height:0;border:1px solid var(--line);touch-action:none}
+.stage canvas.gl{display:block;width:100%;height:100%}
+.labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.tag{position:absolute;transform:translate(-50%,-100%);display:flex;align-items:center;gap:5px;white-space:nowrap;
+  background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:2px 7px 2px 5px;font-size:11.5px;font-weight:700;
+  box-shadow:var(--shadow);pointer-events:auto;cursor:pointer}
+.tag .dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.tag .st{font-weight:500;color:var(--muted);font-size:10.5px}
+.tag.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.tag.me{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.tag.me .st{color:var(--bg);opacity:.75}
+.zone{position:absolute;transform:translate(-50%,-50%);font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  color:#33403E;opacity:.78;white-space:nowrap;text-shadow:0 1px 0 rgba(255,255,255,.6)}
+.stagebar{position:absolute;left:calc(10px + env(safe-area-inset-left,0px));bottom:10px;display:flex;gap:6px;flex-wrap:wrap}
+.stagebar button{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600}
+.stagehint{position:absolute;right:10px;top:10px;font-size:11px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+.agentcard{position:absolute;left:10px;top:10px;width:min(290px,calc(100% - 20px));background:var(--surface);border:1px solid var(--line);
+  border-radius:12px;padding:12px;box-shadow:var(--shadow);display:grid;gap:6px}
+.agentcard h3{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}
+.agentcard .role{font-size:12.5px;color:var(--muted)}
+.agentcard .x{position:absolute;right:8px;top:6px;border:0;background:none;font-size:18px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.sw{width:9px;height:9px;border-radius:3px;flex:none}
+
+/* Panel */
+.panel{display:flex;flex-direction:column;min-height:0;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.tabs{display:flex;gap:2px;overflow-x:auto;padding:6px;border-bottom:1px solid var(--line);scrollbar-width:none;flex:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{border:0;background:none;border-radius:8px;padding:7px 10px;font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap;display:flex;gap:6px;align-items:center}
+.tabs button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent)}
+.tabs .badge{font-size:10.5px;background:var(--warn);color:#fff;border-radius:5px;padding:0 5px;font-variant-numeric:tabular-nums}
+.tabbody{flex:1;overflow:auto;padding:14px;display:grid;gap:14px;align-content:start}
+.sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.sec-h h2{margin:0;font-size:14px;font-weight:800}
+.sec-h span{font-size:12px;color:var(--muted)}
+.note{font-size:12px;color:var(--muted);background:var(--surface-2);border-radius:10px;padding:9px 11px}
+.note b{color:var(--fg)}
+
+/* Form */
+form.newtask{display:grid;gap:10px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:3px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{text-align:center;font-size:11.5px;font-weight:600;padding:6px 2px;border-radius:6px;cursor:pointer;color:var(--muted)}
+.seg input:checked+label{background:var(--accent);color:var(--accent-ink)}
+.seg input:focus-visible+label{outline:2px solid var(--accent)}
+.fld{display:grid;gap:4px}
+.fld>span{font-size:11.5px;font-weight:700;color:var(--muted)}
+.fld input,.fld textarea,.fld select{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px;font-size:13px}
+.fld textarea{resize:vertical;min-height:64px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.route{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.route b{color:var(--fg)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:8px 12px;font-weight:700;font-size:13px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.ghost{background:none}
+.btn.danger{color:var(--crit)}
+.btn:disabled{opacity:.5;cursor:default}
+
+/* Task cards */
+.list{display:grid;gap:8px}
+.task{border:1px solid var(--line);border-radius:11px;padding:10px 11px;display:grid;gap:6px;background:var(--surface);cursor:pointer;text-align:left;width:100%;position:relative}
+.task:hover{border-color:var(--accent)}
+.task .t1{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.task .ttl{font-weight:700;font-size:13.5px;line-height:1.3}
+.task .meta{font-size:11.5px;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.st-pill{font-size:10.5px;font-weight:800;border-radius:5px;padding:2px 7px;letter-spacing:.02em}
+.s-dipilah,.s-antre{background:var(--surface-2);color:var(--muted)}
+.s-rujukan,.s-menyusun{background:var(--info-soft);color:var(--info)}
+.s-revisi{background:var(--info-soft);color:var(--info)}
+.s-butuh{background:var(--warn-soft);color:var(--warn)}
+.s-selesai{background:var(--ok-soft);color:var(--ok)}
+.contoh{font-size:10px;font-weight:700;color:var(--muted);border:1px dashed var(--line);border-radius:5px;padding:1px 6px}
+.empty{font-size:12.5px;color:var(--muted);text-align:center;padding:18px;border:1px dashed var(--line);border-radius:11px}
+.filter{display:flex;gap:4px;flex-wrap:wrap}
+.filter button{border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:4px 9px;font-size:11.5px;font-weight:600;color:var(--muted)}
+.filter button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+
+/* Team list */
+.team{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.team-h{display:flex;align-items:center;gap:8px;padding:9px 11px;background:var(--surface-2);font-weight:800;font-size:13px}
+.team-h small{margin-left:auto;font-weight:600;color:var(--muted);font-size:11.5px}
+.ag{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:9px 11px;border-top:1px solid var(--line);background:none;border-left:0;border-right:0;border-bottom:0;width:100%;text-align:left}
+.ag:hover{background:var(--surface-2)}
+.ag .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:12px;color:#fff}
+.ag .nm{font-weight:700;font-size:13px}
+.ag .rl{font-size:11.5px;color:var(--muted)}
+.ag .stx{font-size:11px;font-weight:700;color:var(--muted);text-align:right}
+.ag .stx.on{color:var(--info)}
+
+/* Calendar */
+.cal{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px}
+.cal-h{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.cal-h h3{margin:0;font-size:13.5px;line-height:1.3}
+.cal-h .d{text-align:right;flex:none}
+.cal-h .d b{display:block;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.cal-h .d span{font-size:11px;color:var(--muted)}
+.year{position:relative;height:30px;margin-top:2px}
+.year .rail{position:absolute;left:0;right:0;top:9px;height:4px;border-radius:2px;background:var(--surface-2)}
+.year .mo{position:absolute;top:18px;font-size:9.5px;color:var(--muted);transform:translateX(-50%);font-family:var(--f-mono)}
+.year .mk{position:absolute;top:5px;width:12px;height:12px;border-radius:50%;transform:translateX(-50%);border:2px solid var(--surface)}
+.steps{display:grid;gap:4px}
+.step{display:grid;grid-template-columns:62px 1fr;gap:8px;font-size:12px}
+.step time{font-family:var(--f-mono);font-size:11px;color:var(--muted);padding-top:1px}
+.step.last{font-weight:700}
+
+/* Arsip */
+.doc{border:1px solid var(--line);border-radius:11px;padding:10px 11px;display:grid;gap:5px}
+.doc .ttl{font-weight:700;font-size:13px;line-height:1.3}
+.doc p{margin:0;font-size:12px;color:var(--muted)}
+.tagrow{display:flex;gap:4px;flex-wrap:wrap}
+.search{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:8px 10px}
+details.add{border:1px solid var(--line);border-radius:11px;padding:10px 12px}
+details.add summary{font-weight:700;font-size:13px;cursor:pointer}
+details.add form{display:grid;gap:8px;margin-top:10px}
+
+/* Database */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{text-align:left;padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--surface-2);font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+td code{font-family:var(--f-mono);font-size:11.5px}
+tr:last-child td{border-bottom:0}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
+.flow span{background:var(--surface-2);border:1px solid var(--line);border-radius:7px;padding:4px 8px;font-weight:600}
+.flow i{font-style:normal;color:var(--muted)}
+.stack{display:grid;gap:6px}
+.stack div{display:grid;grid-template-columns:110px 1fr;gap:8px;font-size:12.5px}
+.stack div b{font-size:12px}
+
+/* Log */
+.log{display:grid;gap:0;font-size:12.5px}
+.log .e{display:grid;grid-template-columns:44px auto 1fr;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.log time{font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.log .who{font-family:var(--f-mono);font-size:10.5px;font-weight:500;color:#fff;border-radius:4px;padding:1px 6px;text-transform:uppercase;letter-spacing:.04em}
+
+/* Modal */
+.modal{position:fixed;inset:0;z-index:50;background:rgba(10,20,19,.45);display:grid;place-items:center;
+  padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.sheet{background:var(--surface);border-radius:16px;width:min(720px,100%);max-height:100%;overflow:auto;display:grid;gap:12px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.sheet h2{margin:0;font-size:17px;line-height:1.3;text-wrap:balance}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.kv div{background:var(--surface-2);border-radius:9px;padding:7px 10px}
+.kv small{display:block;font-size:10.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.kv b{font-size:13px}
+.draf{width:100%;min-height:300px;border:1px solid var(--line);border-radius:10px;padding:12px;font-family:var(--f-mono);font-size:12.5px;line-height:1.6;background:var(--surface-2);resize:vertical}
+.refs{display:grid;gap:6px}
+.ref{display:grid;grid-template-columns:1fr auto;gap:8px;font-size:12.5px;align-items:center;padding:7px 10px;border:1px solid var(--line);border-radius:9px}
+.ref .bar{height:5px;width:70px;border-radius:3px;background:var(--surface-2);overflow:hidden}
+.ref .bar i{display:block;height:100%;background:var(--accent)}
+.ref small{color:var(--muted)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.actions .sp{flex:1}
+.hist{font-size:12px;color:var(--muted);display:grid;gap:3px}
+
+@media (max-width: 920px){
+  html,body{height:auto}
+  .app{height:auto}
+  main{grid-template-columns:1fr}
+  .stage{height:62vh;min-height:360px;max-height:620px}
+  .tabbody{overflow:visible}
+}
+@media (max-width: 520px){
+  .stagehint{display:none}
+  .row2{grid-template-columns:1fr}
+  .seg{grid-template-columns:repeat(2,1fr)}
+  .top .pillbtn .lbl{display:none}
+}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <canvas id="logo" width="80" height="80" aria-hidden="true"></canvas>
+      <div><h1>Kantor Yanlik</h1><p>Bagian Organisasi · Setda Kab. Indragiri Hulu · prototipe</p></div>
+    </div>
+    <button class="pillbtn" data-go="tugas" id="cntJalan"><span class="lbl">Berjalan</span><span class="n">0</span></button>
+    <button class="pillbtn warn" data-go="butuh" id="cntButuh"><span class="lbl">Butuh kamu</span><span class="n">0</span></button>
+    <button class="pillbtn primary" id="btnNew">+ Tugas baru</button>
+  </header>
+
+  <main>
+    <section class="stage" id="stage" aria-label="Kantor 3D">
+      <div class="labels" id="labels"></div>
+      <div class="stagehint">Seret untuk memutar · gulir untuk zoom · klik pegawai</div>
+      <div class="agentcard" id="agentCard" hidden></div>
+      <div class="stagebar">
+        <button id="rotL" aria-label="Putar kiri">⟲</button>
+        <button id="rotR" aria-label="Putar kanan">⟳</button>
+        <button id="zIn" aria-label="Perbesar">+</button>
+        <button id="zOut" aria-label="Perkecil">−</button>
+        <button id="camReset">Reset kamera</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <nav class="tabs" role="tablist" id="tabs">
+        <button role="tab" data-tab="tugas" aria-selected="true">Inbox &amp; tugas</button>
+        <button role="tab" data-tab="butuh">Butuh kamu <span class="badge" id="tabBadge">0</span></button>
+        <button role="tab" data-tab="tim">Tim</button>
+        <button role="tab" data-tab="kalender">Kalender 2027</button>
+        <button role="tab" data-tab="arsip">Arsip</button>
+        <button role="tab" data-tab="db">Database</button>
+        <button role="tab" data-tab="log">Log</button>
+      </nav>
+      <div class="tabbody" id="tabbody"></div>
+    </section>
+  </main>
+</div>
+
+<div class="modal" id="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+/* ============ DATA DASAR ============ */
+const TEAMS = {
+  meja:  {nama:'Meja Konsultasi',      warna:'#C47A22', rect:[-13.2,2.4,-5.6,8.2]},
+  yanlik:{nama:'Tim Pelayanan Publik', warna:'#23808E', rect:[-13.2,-8.2,-2.6,0.6]},
+  tala:  {nama:'Tim Tata Laksana',     warna:'#5468B4', rect:[-1.4,-8.2,6.4,-1.6]},
+  naskah:{nama:'Tim Naskah & Atribut', warna:'#8A559E', rect:[-1.4,0.4,6.4,8.2]},
+  arsip: {nama:'Rak Arsip',            warna:'#6A7E34', rect:[8.2,-8.2,13.4,-4.1]},
+  pantau:{nama:'Pemantau Tenggat',     warna:'#9A5B2E', rect:[8.2,-3.4,13.4,0.4]},
+  ryan:  {nama:'Ruang Ryan · Approval',warna:'#B3412F', rect:[8.2,1.4,13.4,8.2]},
+};
+const AGENTS = [
+  {id:'sekar', nama:'Sekar', tim:'meja',  peran:'Menerima & memilah semua permintaan masuk', desk:[-9.4,4.6], rak:'Semua arsip surat', hair:'#2a1c14', skin:'#E2B48A'},
+  {id:'bima',  nama:'Bima',  tim:'yanlik',peran:'Survei Kepuasan Masyarakat (SKM/IKM)', desk:[-11,-5.2], rak:'SKM', hair:'#1b1b1b', skin:'#C98E62'},
+  {id:'laras', nama:'Laras', tim:'yanlik',peran:'Forum Konsultasi Publik & evaluasi pelayanan publik', desk:[-7.9,-5.2], rak:'FKP, Evaluasi', hair:'#3b2416', skin:'#E6BE96'},
+  {id:'danu',  nama:'Danu',  tim:'yanlik',peran:'Fasilitasi standar pelayanan', desk:[-4.8,-5.2], rak:'Standar pelayanan', hair:'#151515', skin:'#B97E55'},
+  {id:'wulan', nama:'Wulan', tim:'tala',  peran:'Fasilitasi SOP', desk:[0.9,-5.2], rak:'SOP', hair:'#2b1a12', skin:'#DDAE84'},
+  {id:'arga',  nama:'Arga',  tim:'tala',  peran:'Fasilitasi proses bisnis (probis)', desk:[4,-5.2], rak:'Probis', hair:'#191919', skin:'#C8916A'},
+  {id:'tari',  nama:'Tari',  tim:'naskah',peran:'Tata naskah dinas, surat edaran & peraturan', desk:[0.9,3.4], rak:'Tata naskah dinas, Regulasi', hair:'#40261a', skin:'#E3B68E'},
+  {id:'raka',  nama:'Raka',  tim:'naskah',peran:'Fasilitasi pakaian dinas', desk:[4,3.4], rak:'Pakaian dinas', hair:'#121212', skin:'#BD8559'},
+  {id:'mira',  nama:'Mira',  tim:'arsip', peran:'Pustakawan arsip: mencari surat & aturan rujukan (RAG)', desk:[10.8,-5.4], rak:'Seluruh arsip', hair:'#2e1b10', skin:'#D9A77C'},
+  {id:'joko',  nama:'Joko',  tim:'pantau',peran:'Memantau tenggat tahunan & mengingatkan', desk:[10.4,-1.9], rak:'Kalender kerja', hair:'#6d6d6d', skin:'#C4895E'},
+];
+const RYAN = {id:'ryan', nama:'Ryan', tim:'ryan', peran:'Kamu: meninjau & menyetujui draf', hair:'#111', skin:'#C99068'};
+const SUMBER = {surat:'Surat resmi', wa:'WhatsApp', langsung:'Datang langsung', pimpinan:'Perintah pimpinan', rutin:'Kalender rutin'};
+const STATUS = {dipilah:'Dipilah', antre:'Antre', rujukan:'Cari rujukan', menyusun:'Menyusun draf', revisi:'Direvisi', butuh:'Butuh kamu', selesai:'Selesai'};
+const AKTIF = ['dipilah','antre','rujukan','menyusun','revisi'];
+
+const TOPIK = [
+  {k:'sp',       re:/standar pelayanan|maklumat pelayanan/i, agent:'danu'},
+  {k:'fkp',      re:/\bfkp\b|forum konsultasi/i, agent:'laras'},
+  {k:'skm',      re:/\bskm\b|\bikm\b|survei|kepuasan masyarakat/i, agent:'bima'},
+  {k:'evaluasi', re:/evaluasi|penilaian|pemantauan kinerja|\bppp\b/i, agent:'laras'},
+  {k:'sop',      re:/\bsop\b|standar operasional|prosedur/i, agent:'wulan'},
+  {k:'probis',   re:/probis|proses bisnis|peta proses/i, agent:'arga'},
+  {k:'pakaian',  re:/pakaian|seragam|atribut|\bpdh\b|\bpdl\b|batik/i, agent:'raka'},
+  {k:'regulasi', re:/surat edaran|\bse\b|perbup|peraturan bupati|rancangan peraturan|keputusan bupati/i, agent:'tari'},
+  {k:'tnd',      re:/naskah|nota dinas|format surat|kop surat|penomoran|tnd|surat/i, agent:'tari'},
+];
+function deteksi(text){ for(const t of TOPIK){ if(t.re.test(text)) return {topik:t.k, agent:t.agent}; } return {topik:'umum', agent:'sekar'}; }
+
+const ATURAN = {
+  sop:'Peraturan Menteri PAN-RB Nomor 35 Tahun 2012 tentang Pedoman Penyusunan Standar Operasional Prosedur Administrasi Pemerintahan',
+  probis:'Keputusan Bupati Indragiri Hulu Nomor 458/XII/2025',
+  tnd:'Peraturan Menteri Dalam Negeri Nomor 1 Tahun 2023 tentang Tata Naskah Dinas di Lingkungan Pemerintah Daerah',
+  regulasi:'Peraturan Menteri Dalam Negeri Nomor 1 Tahun 2023 tentang Tata Naskah Dinas di Lingkungan Pemerintah Daerah',
+  skm:'Peraturan Menteri PAN-RB Nomor 14 Tahun 2017 tentang Pedoman Penyusunan Survei Kepuasan Masyarakat',
+  fkp:'Peraturan Menteri PAN-RB Nomor 16 Tahun 2017 tentang Pedoman Forum Konsultasi Publik',
+  evaluasi:'Peraturan Menteri PAN-RB Nomor 29 Tahun 2022 tentang Pemantauan dan Evaluasi Kinerja Penyelenggaraan Pelayanan Publik',
+  sp:'Peraturan Menteri PAN-RB Nomor 15 Tahun 2014 tentang Pedoman Standar Pelayanan',
+  pakaian:'Peraturan Menteri Dalam Negeri Nomor 11 Tahun 2020 tentang Pakaian Dinas Aparatur Sipil Negara di Lingkungan Kementerian Dalam Negeri dan Pemerintah Daerah',
+};
+const POIN = {
+  sop:['penyusunan SOP agar mengacu pada {A}, dengan memuat bagian identitas dan bagian prosedur yang digambarkan dalam diagram alir;','draf SOP yang telah disusun dapat disampaikan kepada Bagian Organisasi untuk diverifikasi sebelum ditetapkan oleh Kepala Perangkat Daerah;'],
+  probis:['peta proses bisnis disusun selaras dengan {A} serta tugas dan fungsi perangkat daerah;','peta proses bisnis menjadi dasar penyusunan SOP dan standar pelayanan, sehingga disarankan untuk diselesaikan terlebih dahulu;'],
+  tnd:['format dan penomoran naskah dinas mengikuti {A};','contoh format nota dinas dan surat dinas dapat dilihat pada pedoman tata naskah dinas interaktif Bagian Organisasi;'],
+  regulasi:['konsep disusun dengan memperhatikan {A};','struktur surat edaran memuat latar belakang, maksud dan tujuan, ruang lingkup, dasar, isi edaran, dan penutup;'],
+  skm:['pelaksanaan SKM mengacu pada {A} dengan 9 (sembilan) unsur pelayanan;','hasil SKM agar dipublikasikan dan ditindaklanjuti melalui rencana perbaikan pelayanan;'],
+  fkp:['pelaksanaan Forum Konsultasi Publik mengacu pada {A};','hasil FKP agar dituangkan dalam berita acara dan laporan untuk disampaikan kepada Bagian Organisasi;'],
+  evaluasi:['penilaian dan evaluasi penyelenggaraan pelayanan publik mengacu pada {A};','bahan dukung penilaian agar disiapkan sesuai indikator dan disampaikan sesuai jadwal;'],
+  sp:['penyusunan standar pelayanan mengacu pada {A}, memuat komponen penyampaian pelayanan dan pengelolaan pelayanan;','rancangan standar pelayanan agar dibahas bersama masyarakat/pengguna layanan sebelum ditetapkan;'],
+  pakaian:['ketentuan pakaian dinas mengikuti {A} dan ketentuan daerah yang berlaku;','apabila terdapat ketentuan khusus di lingkungan perangkat daerah, agar dikoordinasikan terlebih dahulu dengan Bagian Organisasi;'],
+  umum:['permohonan konsultasi Saudara telah kami terima dan akan ditindaklanjuti sesuai kewenangan Bagian Organisasi;','untuk pembahasan lebih lanjut, kami akan menjadwalkan pertemuan dengan perangkat daerah Saudara;'],
+};
+const PD_LIST = ['Dinas Kesehatan','Dinas Pendidikan dan Kebudayaan','Dinas Kependudukan dan Pencatatan Sipil','DPMPTSP','Bappeda','BKPPD','Dinas Sosial','Kecamatan Rengat','Bagian Umum Setda','Seluruh perangkat daerah'];
+
+const ARSIP_CONTOH = [
+  {id:'a1',judul:'PermenPAN-RB 35/2012 — Pedoman Penyusunan SOP Administrasi Pemerintahan',jenis:'Aturan',tahun:2012,tag:['sop'],ringkas:'Format SOP AP: bagian identitas, bagian prosedur, diagram alir, verifikasi dan penetapan.'},
+  {id:'a2',judul:'Permendagri 1/2023 — Tata Naskah Dinas di Lingkungan Pemerintah Daerah',jenis:'Aturan',tahun:2023,tag:['tnd','regulasi'],ringkas:'Jenis dan format naskah dinas, penomoran, nota dinas, surat edaran, kop surat.'},
+  {id:'a3',judul:'PermenPAN-RB 14/2017 — Pedoman Penyusunan Survei Kepuasan Masyarakat',jenis:'Aturan',tahun:2017,tag:['skm'],ringkas:'Sembilan unsur SKM, metode survei, pengolahan IKM, publikasi dan tindak lanjut.'},
+  {id:'a4',judul:'PermenPAN-RB 16/2017 — Pedoman Forum Konsultasi Publik',jenis:'Aturan',tahun:2017,tag:['fkp'],ringkas:'Tahapan FKP: persiapan, pelaksanaan, berita acara, laporan dan tindak lanjut.'},
+  {id:'a5',judul:'PermenPAN-RB 15/2014 — Pedoman Standar Pelayanan',jenis:'Aturan',tahun:2014,tag:['sp'],ringkas:'Komponen standar pelayanan: penyampaian pelayanan dan pengelolaan pelayanan.'},
+  {id:'a6',judul:'Keputusan Bupati Indragiri Hulu 458/XII/2025 (proses bisnis)',jenis:'Aturan',tahun:2025,tag:['probis'],ringkas:'Acuan peta proses bisnis perangkat daerah Kabupaten Indragiri Hulu.'},
+  {id:'a7',judul:'Balasan: fasilitasi penyusunan SOP Dinas Pendidikan dan Kebudayaan',jenis:'Surat balasan',tahun:2025,tag:['sop'],ringkas:'Arahan penyusunan SOP layanan sekolah, jadwal pendampingan, verifikasi draf SOP.'},
+  {id:'a8',judul:'Balasan: konsultasi format surat edaran — Bappeda',jenis:'Surat balasan',tahun:2026,tag:['tnd','regulasi'],ringkas:'Struktur surat edaran, penomoran, penandatanganan a.n. Sekretaris Daerah.'},
+  {id:'a9',judul:'Balasan: permintaan pendampingan SKM puskesmas — Dinas Kesehatan',jenis:'Surat balasan',tahun:2026,tag:['skm'],ringkas:'Penggunaan skm.go.id, jumlah sampel responden, publikasi hasil IKM puskesmas.'},
+  {id:'a10',judul:'Permendagri 11/2020 — Pakaian Dinas ASN Kemendagri dan Pemda',jenis:'Aturan',tahun:2020,tag:['pakaian'],ringkas:'Jenis pakaian dinas harian, atribut, dan ketentuan pemakaian.'},
+];
+
+/* ============ STATE ============ */
+const KEY='kantorYanlik.v1';
+let S;
+function seedState(){
+  const now=Date.now();
+  S={seq:10, arsip:ARSIP_CONTOH.map(d=>({...d,contoh:true})), tasks:[], logs:[]};
+  const t1=mkTask({sumber:'surat',pd:'Dinas Kesehatan',perihal:'Permohonan fasilitasi penyusunan SOP layanan puskesmas',tenggat:'2026-12-18',contoh:true,dibuat:now-3600e3*20});
+  t1.status='butuh'; t1.rujukan=cariRujukan(t1); t1.draf=buatDraf(t1);
+  const t2=mkTask({sumber:'rutin',pd:'Seluruh perangkat daerah',perihal:'Rekap data SKM semester II 2026',contoh:true,dibuat:now-3600e3*72});
+  t2.status='selesai'; t2.rujukan=cariRujukan(t2); t2.draf=buatDraf(t2);
+  const t3=mkTask({sumber:'wa',pd:'Dinas Kependudukan dan Pencatatan Sipil',perihal:'Tanya format nota dinas dan penomoran surat keluar',contoh:true,dibuat:now-60e3*5});
+  t3.status='antre';
+  const t4=mkTask({sumber:'pimpinan',pd:'Kabag Organisasi',perihal:'Konsep surat edaran percepatan penyusunan SOP tahun 2027',tenggat:'2026-12-23',contoh:true,dibuat:now-60e3});
+  t4.status='dipilah';
+  S.tasks=[t4,t3,t1,t2];
+  S.logs=[
+    {t:new Date(now-3600e3*72).toISOString(),a:'bima',msg:'selesai merekap data SKM semester II dari 38 unit layanan (contoh)'},
+    {t:new Date(now-3600e3*20).toISOString(),a:'wulan',msg:'menyerahkan draf balasan fasilitasi SOP Dinas Kesehatan ke Ryan'},
+  ];
+}
+function mkTask(o){
+  const d=deteksi(o.perihal+' '+(o.isi||''));
+  return {id:'T'+String(S.seq++).padStart(3,'0'), dibuat:new Date(o.dibuat||Date.now()).toISOString(), sumber:o.sumber, pd:o.pd||'-',
+    perihal:o.perihal, isi:o.isi||'', tenggat:o.tenggat||'', file:o.file||'', topik:o.agent?(o.topik||d.topik):d.topik, agent:o.agent||d.agent,
+    status:'dipilah', draf:'', rujukan:[], revisi:[], contoh:!!o.contoh};
+}
+function load(){
+  try{ const raw=localStorage.getItem(KEY); if(raw){ S=JSON.parse(raw); if(S&&S.tasks) return; } }catch(e){}
+  seedState();
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+
+/* ============ UTIL ============ */
+const BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const BLN3=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const ROMAWI=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+function tgl(d){ d=new Date(d); return d.getDate()+' '+BLN[d.getMonth()]+' '+d.getFullYear(); }
+function tglS(d){ d=new Date(d); return d.getDate()+' '+BLN3[d.getMonth()]; }
+function jam(d){ d=new Date(d); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function short(s,n=46){ s=String(s); return s.length>n? s.slice(0,n-1)+'…':s; }
+const $=s=>document.querySelector(s);
+const AG = Object.fromEntries(AGENTS.map(a=>[a.id,a])); AG.ryan=RYAN;
+function teamColor(id){ return TEAMS[(AG[id]||RYAN).tim].warna; }
+function daysTo(d){ const a=new Date(); a.setHours(0,0,0,0); const b=new Date(d); b.setHours(0,0,0,0); return Math.round((b-a)/864e5); }
+
+/* ============ "RAG" SIMULASI ============ */
+function kata(s){ return String(s).toLowerCase().replace(/[^a-z0-9à-ÿ\s]/g,' ').split(/\s+/).filter(w=>w.length>3); }
+function cariRujukan(task){
+  const q=new Set(kata(task.perihal+' '+task.isi+' '+task.pd));
+  const res=S.arsip.map(d=>{
+    const w=kata(d.judul+' '+d.ringkas); let hit=0; w.forEach(x=>{ if(q.has(x)) hit++; });
+    let sc=Math.min(.45, hit*.09) + (d.tag.includes(task.topik)? .45:0) + (d.jenis==='Surat balasan' && d.tag.includes(task.topik)? .05:0);
+    return {id:d.id, skor:Math.min(.97, sc)};
+  }).filter(r=>r.skor>=.2).sort((a,b)=>b.skor-a.skor).slice(0,3);
+  return res;
+}
+
+/* ============ PENYUSUN DRAF (templat, simulasi AI) ============ */
+function buatDraf(t){
+  const A=ATURAN[t.topik]; const poin=(POIN[t.topik]||POIN.umum).map(p=>p.replace('{A}',A||''));
+  const now=new Date(); const no='000.8/Org/'+ROMAWI[now.getMonth()]+'/'+now.getFullYear();
+  const refs=(t.rujukan||[]).map(r=>S.arsip.find(d=>d.id===r.id)).filter(Boolean);
+  const balasanLama=refs.find(d=>d.jenis==='Surat balasan');
+  const rev=t.revisi.length? '\n\n[Revisi ke-'+t.revisi.length+': '+t.revisi[t.revisi.length-1].catatan+']' : '';
+  if(t.sumber==='wa'){
+    return 'Selamat pagi Bapak/Ibu dari '+t.pd+'.\n\nTerkait '+t.perihal.toLowerCase()+':\n- '+poin[0].replace(/;$/,'.')+'\n- '+poin[1].replace(/;$/,'.').replace(/^./,c=>c.toUpperCase())+
+      '\n\nKalau perlu pendampingan langsung, silakan datang ke Bagian Organisasi Setda pada jam kerja.\nTerima kasih.\n\nBagian Organisasi Setda Kab. Indragiri Hulu'+rev;
+  }
+  if(t.sumber==='langsung'){
+    return 'CATATAN HASIL KONSULTASI\n\nTanggal      : '+tgl(now)+'\nPerangkat Daerah : '+t.pd+'\nTopik        : '+t.perihal+'\n\nArahan yang disampaikan:\n1. '+poin[0].replace(/^./,c=>c.toUpperCase())+'\n2. '+poin[1].replace(/^./,c=>c.toUpperCase())+
+      '\n\nTindak lanjut:\n- Perangkat daerah menyampaikan draf/bahan perbaikan.\n- Bagian Organisasi melakukan verifikasi.'+rev;
+  }
+  if(t.sumber==='pimpinan' && t.topik==='regulasi' || /surat edaran/i.test(t.perihal)){
+    return 'KONSEP SURAT EDARAN\nNOMOR ... TAHUN '+(now.getFullYear()+1)+'\nTENTANG\n'+t.perihal.replace(/^konsep\s+/i,'').toUpperCase()+
+      '\n\nYth. Kepala Perangkat Daerah\ndi Lingkungan Pemerintah Kabupaten Indragiri Hulu\n\n1. Latar Belakang\n   ...\n2. Maksud dan Tujuan\n   ...\n3. Ruang Lingkup\n   ...\n4. Dasar\n   a. '+(A||ATURAN.tnd)+';\n   b. ...\n5. Isi Edaran\n   a. ...\n   b. ...\n6. Penutup\n   Demikian Surat Edaran ini untuk dilaksanakan.\n\nDitetapkan di Rengat\npada tanggal ...\n\nBUPATI INDRAGIRI HULU,\n\n[Nama]'+rev;
+  }
+  const hal = t.sumber==='rutin' ? 'Penyampaian '+t.perihal : 'Tanggapan atas '+t.perihal.replace(/^permohonan\s+/i,'permohonan ');
+  return 'Nomor    : '+no+'\nSifat    : Biasa\nLampiran : -\nHal      : '+hal+'\n\nYth. '+(t.pd==='Seluruh perangkat daerah'?'Kepala Perangkat Daerah\ndi Lingkungan Pemerintah Kabupaten Indragiri Hulu':'Kepala '+t.pd+'\ndi\nRengat')+
+    '\n\n'+(t.sumber==='rutin'?'Dalam rangka '+t.perihal.toLowerCase()+', bersama ini kami sampaikan hal-hal sebagai berikut:':'Sehubungan dengan '+(t.sumber==='surat'?'surat Saudara':'permintaan Saudara')+' perihal '+t.perihal.toLowerCase()+', bersama ini kami sampaikan hal-hal sebagai berikut:')+
+    '\n1. '+poin[0]+'\n2. '+poin[1]+'\n3. Bagian Organisasi Sekretariat Daerah Kabupaten Indragiri Hulu siap memberikan pendampingan lebih lanjut sesuai jadwal yang disepakati.'+
+    '\n\nDemikian disampaikan, atas perhatian dan kerja sama Saudara diucapkan terima kasih.\n\na.n. SEKRETARIS DAERAH\n[Jabatan penanda tangan],\n\n\n[Nama]\n[Pangkat/NIP]'+
+    (balasanLama? '\n\n— gaya bahasa mengikuti: '+balasanLama.judul : '')+rev;
+}
+
+/* ============ KALENDER ============ */
+const KALENDER=[
+  {id:'k1',nama:'Penilaian & Evaluasi Penyelenggaraan Pelayanan Publik',tenggat:'2027-06-30',agent:'laras'},
+  {id:'k2',nama:'Laporan Forum Konsultasi Publik',tenggat:'2027-12-15',agent:'laras'},
+  {id:'k3',nama:'Laporan Survei Kepuasan Masyarakat',tenggat:'2027-12-15',agent:'bima'},
+];
+const TAHAP=[[-60,'Surat permintaan data/bahan ke PD'],[-30,'Rekap & tandai PD yang belum setor'],[-14,'Draf laporan disusun agent'],[0,'Tenggat']];
+function addDays(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
+
+/* ============ LOG ============ */
+function log(a,msg){ S.logs.push({t:new Date().toISOString(),a,msg}); if(S.logs.length>200) S.logs.shift(); save(); dirty(); }
+
+/* ============ 3D ============ */
+const stage=$('#stage'), labelsEl=$('#labels');
+let renderer, scene, cam, ray, mouse, people={}, zoneEls=[];
+let camAng=Math.PI/4, camZoom=1, center={x:0,z:0}, centerT={x:0,z:0}, zoomT=1, selected=null;
+const has3D = !!(window.THREE);
+
+function mat(c,o){ return new THREE.MeshLambertMaterial(Object.assign({color:c},o||{})); }
+function box(p,w,h,d,c,x,y,z,o){ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), o&&o.mat?o.mat:mat(c)); m.position.set(x,y,z); m.castShadow=!(o&&o.noShadow); m.receiveShadow=true; p.add(m); return m; }
+function tint(hex,amt){ const c=new THREE.Color(hex); c.lerp(new THREE.Color('#ffffff'),amt); return c; }
+
+function desk(x,z,flip){
+  const s=flip?-1:1;
+  box(scene,1.8,.08,.95,'#C9A27C',x,.76,z);
+  [[-.82,-.4],[.82,-.4],[-.82,.4],[.82,.4]].forEach(([a,b])=>box(scene,.06,.74,.06,'#7b6a5a',x+a,.37,z+b));
+  box(scene,.78,.46,.05,'#1E2726',x,1.08,z-.27*s);
+  box(scene,.7,.38,.02,'#5FA9C4',x,1.08,z-.24*s,{noShadow:true});
+  box(scene,.08,.18,.08,'#3a3a3a',x,.88,z-.29*s);
+  box(scene,.5,.02,.16,'#ECEFEE',x,.81,z+.08*s);
+  box(scene,.6,.08,.6,'#3A4543',x,.5,z+.95*s);
+  box(scene,.6,.55,.08,'#3A4543',x,.8,z+1.24*s);
+}
+function plant(x,z){ box(scene,.5,.5,.5,'#B9A189',x,.25,z); const m=new THREE.Mesh(new THREE.SphereGeometry(.48,12,10),mat('#4E8A4A')); m.position.set(x,.95,z); m.castShadow=true; scene.add(m); }
+
+function makePerson(def,isMe){
+  const g=new THREE.Group();
+  const team=new THREE.Color(isMe?'#20302E':TEAMS[def.tim].warna);
+  box(g,.36,.48,.24,'#2C3436',0,.24,0);
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(.25,.3,.64,14),mat(team)); body.position.y=.8; body.castShadow=true; g.add(body);
+  const shirt=new THREE.Mesh(new THREE.CylinderGeometry(.1,.12,.2,8),mat('#ffffff')); shirt.position.set(0,1.02,.17); g.add(shirt);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.24,16,12),mat(def.skin)); head.position.y=1.36; head.castShadow=true; g.add(head);
+  const hair=new THREE.Mesh(new THREE.SphereGeometry(.255,16,10,0,Math.PI*2,0,Math.PI*.5),mat(def.hair)); hair.position.y=1.39; hair.rotation.x=-.25; g.add(hair);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.42,.54,28),new THREE.MeshBasicMaterial({color:'#0F6E69',side:THREE.DoubleSide})); ring.rotation.x=-Math.PI/2; ring.position.y=.03; ring.visible=false; g.add(ring);
+  g.traverse(o=>{ o.userData.pid=def.id; });
+  scene.add(g);
+  return {g,body,ring};
+}
+
+function build3D(){
+  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.domElement.className='gl';
+  stage.insertBefore(renderer.domElement, labelsEl);
+  scene=new THREE.Scene();
+  cam=new THREE.OrthographicCamera(-10,10,10,-10,.1,300);
+  ray=new THREE.Raycaster(); mouse=new THREE.Vector2();
+  scene.add(new THREE.HemisphereLight(0xffffff,0x7f8f8c,.78));
+  const sun=new THREE.DirectionalLight(0xffffff,.62); sun.position.set(-12,26,14); sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:80}); scene.add(sun);
+
+  // lantai & dinding
+  box(scene,28.4,.3,18.4,'#E6E8E3',0,-.15,0,{noShadow:true});
+  box(scene,28.4,2.8,.22,'#F2F3EF',0,1.4,-9.3); box(scene,.22,2.8,18.4,'#F2F3EF',-14.3,1.4,0);
+  for(let x=-11;x<=11;x+=4.4) box(scene,2.6,1.1,.06,'#9CC9D8',x,1.7,-9.17,{noShadow:true});
+  for(let z=-6;z<=6;z+=4.2) box(scene,.06,1.1,2.4,'#9CC9D8',-14.17,1.7,z,{noShadow:true});
+  // zona
+  Object.entries(TEAMS).forEach(([k,t])=>{
+    const [x1,z1,x2,z2]=t.rect; const m=box(scene,x2-x1,.03,z2-z1,'#fff',(x1+x2)/2,.016,(z1+z2)/2,{noShadow:true,mat:mat(tint(t.warna,.62))});
+    m.castShadow=false;
+    const el=document.createElement('div'); el.className='zone'; el.textContent=t.nama; labelsEl.appendChild(el);
+    zoneEls.push({el,v:new THREE.Vector3((x1+x2)/2,.05,z2-.35)});
+  });
+  // meja kerja
+  AGENTS.forEach(a=>{ if(a.id==='sekar') return; desk(a.desk[0],a.desk[1]); });
+  // meja konsultasi (counter)
+  box(scene,3.6,1.05,.7,'#C47A22',-9.4,.52,5.2); box(scene,3.8,.08,.9,'#E9D2B1',-9.4,1.08,5.2);
+  box(scene,.7,.44,.05,'#1E2726',-9.4,1.35,4.95); box(scene,.6,.36,.02,'#5FA9C4',-9.4,1.35,4.98,{noShadow:true});
+  box(scene,.6,.45,.6,'#3A4543',-12,.23,6.9); box(scene,.6,.45,.6,'#3A4543',-11,.23,6.9); // kursi tamu
+  // rak arsip
+  [9.2,10.8,12.4].forEach(x=>{ box(scene,1.4,2,.5,'#7A5A3C',x,1,-7.75); [.45,1.05,1.65].forEach((y,i)=>{ for(let b=0;b<5;b++) box(scene,.18,.42,.36,['#B3412F','#2E6F9E','#C9A23A','#4E8A4A','#6B4C8A'][(b+i+Math.round(x))%5],x-.5+b*.25,y+.1,-7.62,{noShadow:true}); }); });
+  // papan kalender
+  box(scene,.1,1.4,2.4,'#FFFFFF',13.2,1.4,-1.5); box(scene,.12,.25,2.4,'#9A5B2E',13.18,2.05,-1.5);
+  for(let i=0;i<4;i++) for(let j=0;j<3;j++) box(scene,.04,.22,.4,(i+j)%4===0?'#B3412F':'#D7DCDB',13.13,.95+j*.32,-2.4+i*.6,{noShadow:true});
+  // ruang Ryan (kaca)
+  const glass=new THREE.MeshPhongMaterial({color:'#A9D8E6',transparent:true,opacity:.26,depthWrite:false});
+  box(scene,3.6,2.2,.06,null,11.6,1.1,1.4,{mat:glass,noShadow:true}); box(scene,.06,2.2,6.8,null,8.2,1.1,4.8,{mat:glass,noShadow:true});
+  box(scene,3.6,.06,.08,'#56615F',11.6,2.2,1.4); box(scene,.08,.06,6.8,'#56615F',8.2,2.2,4.8);
+  desk(10.8,4.6,true);
+  box(scene,1.5,.5,.6,'#56615F',12.6,.25,7.5); // sofa
+  // tanaman
+  plant(-13.4,-8.4); plant(7.4,-8.4); plant(-13.4,7.8); plant(7.4,8.2); plant(-2,-0.5);
+  // keset pintu masuk
+  box(scene,2.2,.02,1.2,'#5B6D6A',-4.2,.03,8.6,{noShadow:true});
+
+  // orang
+  AGENTS.forEach(a=>{
+    const p=makePerson(a);
+    const home = a.id==='sekar'? {x:-9.4,z:4.45} : {x:a.desk[0],z:a.desk[1]+.95};
+    const visit = a.id==='sekar'? {x:-9.4,z:6.1} : {x:a.desk[0]+1.25,z:a.desk[1]+1.2};
+    Object.assign(p,{def:a,home,visit,x:home.x,z:home.z,face:Math.PI,jobs:[],cur:null,si:0,t:0,walk:false,ph:Math.random()*6});
+    if(a.id==='sekar') p.face=0;
+    people[a.id]=p; makeTag(p);
+  });
+  const r=makePerson(RYAN,true); Object.assign(r,{def:RYAN,home:{x:10.8,z:3.65},x:10.8,z:3.65,face:0,jobs:[],cur:null,si:0,t:0,me:true,ph:0});
+  people.ryan=r; makeTag(r);
+
+  bindStage(); resize(); new ResizeObserver(resize).observe(stage);
+}
+const RAK={x:10.8,z:-6.9}, RYAN_VISIT={x:10.8,z:5.9}, BOARD={x:12.4,z:-1.5};
+
+function makeTag(p){
+  const el=document.createElement('div'); el.className='tag'+(p.me?' me':'');
+  el.innerHTML='<span class="dot"></span><span>'+esc(p.def.nama)+'</span><span class="st"></span>';
+  el.addEventListener('click',()=>selectAgent(p.def.id,true));
+  labelsEl.appendChild(el); p.tag=el; p.tagSt=el.querySelector('.st'); p.tagDot=el.querySelector('.dot');
+}
+function resize(){
+  if(!renderer) return;
+  const w=stage.clientWidth||600, h=stage.clientHeight||400; renderer.setSize(w,h,false);
+  const asp=w/h; let hw=16.5, hh=hw/asp; if(hh<10.5){hh=10.5; hw=hh*asp;}
+  Object.assign(cam,{left:-hw,right:hw,top:hh,bottom:-hh}); cam.updateProjectionMatrix();
+}
+function placeCam(){
+  const r=40; cam.position.set(center.x+Math.sin(camAng)*r, 33, center.z+Math.cos(camAng)*r); cam.lookAt(center.x,0,center.z);
+  cam.zoom=camZoom; cam.updateProjectionMatrix();
+}
+function bindStage(){
+  const cv=renderer.domElement; const pts=new Map(); let moved=0, pinch0=0, zoom0=1;
+  cv.addEventListener('pointerdown',e=>{ cv.setPointerCapture(e.pointerId); pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); moved=0;
+    if(pts.size===2){ const [a,b]=[...pts.values()]; pinch0=Math.hypot(a.x-b.x,a.y-b.y); zoom0=zoomT; } });
+  cv.addEventListener('pointermove',e=>{ if(!pts.has(e.pointerId)) return; const p=pts.get(e.pointerId); const dx=e.clientX-p.x;
+    if(pts.size===1){ camAng-=dx*.008; moved+=Math.abs(dx)+Math.abs(e.clientY-p.y); }
+    p.x=e.clientX; p.y=e.clientY;
+    if(pts.size===2){ const [a,b]=[...pts.values()]; const d=Math.hypot(a.x-b.x,a.y-b.y); zoomT=clampZ(zoom0*d/pinch0); moved=99; } });
+  const up=e=>{ if(pts.size===1 && moved<6) pick(e); pts.delete(e.pointerId); };
+  cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',e=>pts.delete(e.pointerId));
+  cv.addEventListener('wheel',e=>{ e.preventDefault(); zoomT=clampZ(zoomT*(e.deltaY<0?1.12:1/1.12)); },{passive:false});
+  $('#rotL').onclick=()=>camAng+=Math.PI/4; $('#rotR').onclick=()=>camAng-=Math.PI/4;
+  $('#zIn').onclick=()=>zoomT=clampZ(zoomT*1.25); $('#zOut').onclick=()=>zoomT=clampZ(zoomT/1.25);
+  $('#camReset').onclick=()=>{ camAng=Math.PI/4; zoomT=1; centerT={x:0,z:0}; };
+}
+function clampZ(z){ return Math.max(.7,Math.min(3,z)); }
+function pick(e){
+  const r=renderer.domElement.getBoundingClientRect(); mouse.x=((e.clientX-r.left)/r.width)*2-1; mouse.y=-((e.clientY-r.top)/r.height)*2+1;
+  ray.setFromCamera(mouse,cam); const hits=ray.intersectObjects(Object.values(people).map(p=>p.g),true);
+  if(hits.length) selectAgent(hits[0].object.userData.pid,false); else selectAgent(null);
+}
+
+/* Mesin langkah agent: move / wait / do */
+function stepAgent(p,dt){
+  if(!p.cur){ if(!p.jobs.length){ p.walk=false; return; } p.cur=p.jobs.shift(); p.si=0; p.t=0; }
+  const st=p.cur[p.si]; if(!st){ p.cur=null; p.walk=false; return; }
+  if(st.move){ const tx=st.move.x, tz=st.move.z; const dx=tx-p.x, dz=tz-p.z, d=Math.hypot(dx,dz);
+    if(d<.04){ p.x=tx; p.z=tz; p.si++; p.walk=false; if(st.face!=null) p.face=st.face; }
+    else { const s=Math.min(d,3.2*dt); p.x+=dx/d*s; p.z+=dz/d*s; p.face=Math.atan2(dx,dz); p.walk=true; } }
+  else if(st.wait!=null){ p.walk=false; p.t+=dt; if(p.t>=st.wait){ p.t=0; p.si++; } }
+  else if(st.do){ try{ st.do(); }catch(err){ console.error(err); } p.si++; }
+}
+function goHome(p){ return {move:p.home, face:p.def.id==='sekar'?0:Math.PI}; }
+
+/* Alur tugas: Sekar memilah → agent cari rujukan ke rak → susun draf → antar ke Ryan */
+function jobRoute(task){
+  const s=people.sekar, tgt=people[task.agent];
+  const steps=[{do:()=>{ setStatus(task,'dipilah'); log('sekar','menerima '+SUMBER[task.sumber].toLowerCase()+' dari '+task.pd+': "'+short(task.perihal)+'"'); }},{wait:1.2}];
+  if(task.agent==='sekar'){ steps.push({do:()=>{ setStatus(task,'antre'); log('sekar','menangani sendiri sebagai konsultasi umum'); jobWork(task); }}); }
+  else steps.push({move:tgt.visit},{wait:.6},{do:()=>{ setStatus(task,'antre'); log('sekar','meneruskan ke '+tgt.def.nama+' ('+TEAMS[tgt.def.tim].nama+')'); jobWork(task); }},goHome(s));
+  s.jobs.push(steps);
+}
+function jobWork(task,isRev){
+  const p=people[task.agent]; const steps=[];
+  if(!isRev){
+    steps.push({do:()=>{ setStatus(task,'rujukan'); log(p.def.id,'mencari rujukan di rak arsip untuk "'+short(task.perihal,40)+'"'); }},
+      {move:RAK,face:Math.PI},{wait:1.3},
+      {do:()=>{ task.rujukan=cariRujukan(task); save(); log('mira','menemukan '+task.rujukan.length+' dokumen rujukan untuk '+p.def.nama); }},goHome(p));
+  }
+  steps.push({do:()=>{ setStatus(task,isRev?'revisi':'menyusun'); log(p.def.id,(isRev?'merevisi':'menyusun')+' draf '+(task.sumber==='wa'?'balasan WA':task.sumber==='langsung'?'catatan konsultasi':'naskah')+' untuk '+task.pd); }},
+    {wait:isRev?3:4.5},
+    {do:()=>{ task.draf=buatDraf(task); save(); }},
+    {move:RYAN_VISIT,face:Math.PI},{wait:.7},
+    {do:()=>{ setStatus(task,'butuh'); log(p.def.id,'menyerahkan draf ke Ryan, menunggu persetujuan'); }},goHome(p));
+  p.jobs.push(steps);
+}
+function setStatus(t,s){ t.status=s; save(); dirty(); }
+
+let jokoT=8;
+function jokoPatrol(dt){
+  const j=people.joko; if(!j||j.cur||j.jobs.length) return; jokoT-=dt; if(jokoT>0) return; jokoT=75;
+  const next=KALENDER.map(k=>({k,d:daysTo(k.tenggat)})).filter(x=>x.d>=0).sort((a,b)=>a.d-b.d)[0];
+  j.jobs.push([{move:BOARD,face:Math.PI/2},{wait:1.5},{do:()=>{ if(next) log('joko','cek kalender: '+next.d+' hari lagi menuju '+next.k.nama); }},goHome(j)]);
+}
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.1,(now-last)/1000); last=now;
+  Object.values(people).forEach(p=>stepAgent(p,dt)); jokoPatrol(dt);
+  camZoom+= (zoomT-camZoom)*Math.min(1,dt*8);
+  center.x+=(centerT.x-center.x)*Math.min(1,dt*5); center.z+=(centerT.z-center.z)*Math.min(1,dt*5);
+  placeCam();
+  const w=stage.clientWidth, h=stage.clientHeight, v=new THREE.Vector3();
+  Object.values(people).forEach(p=>{
+    p.ph+=dt*(p.walk?11:1.6);
+    p.g.position.set(p.x, p.walk? Math.abs(Math.sin(p.ph))*.08 : 0, p.z);
+    let df=p.face-p.g.rotation.y; df=Math.atan2(Math.sin(df),Math.cos(df)); p.g.rotation.y+=df*Math.min(1,dt*10);
+    p.body.scale.y = p.walk?1:1+Math.sin(p.ph)*.015;
+    v.set(p.x,1.95,p.z).project(cam);
+    p.tag.style.left=((v.x+1)/2*w)+'px'; p.tag.style.top=((1-v.y)/2*h)+'px';
+    const busy=curTask(p.def.id);
+    if(p.me){ const n=S.tasks.filter(t=>t.status==='butuh').length; p.tagSt.textContent=n? n+' menunggu':'kamu'; }
+    else { p.tagSt.textContent= busy? STATUS[busy.status].toLowerCase() : (p.walk?'berjalan':'santai'); }
+    p.tagDot.style.background = busy? 'var(--info)' : (p.me? '#F0B44C' : teamColor(p.def.id));
+  });
+  zoneEls.forEach(z=>{ v.copy(z.v).project(cam); z.el.style.left=((v.x+1)/2*w)+'px'; z.el.style.top=((1-v.y)/2*h)+'px'; });
+  renderer.render(scene,cam);
+  requestAnimationFrame(frame);
+}
+function curTask(id){
+  if(id==='sekar') { const t=S.tasks.find(t=>t.status==='dipilah'); if(t) return t; }
+  return S.tasks.find(t=>t.agent===id && AKTIF.includes(t.status) && t.status!=='dipilah' && t.status!=='antre') || null;
+}
+
+function selectAgent(id,focus){
+  if(selected && people[selected]) { people[selected].ring.visible=false; people[selected].tag.classList.remove('sel'); }
+  selected=id; const card=$('#agentCard');
+  if(!id){ card.hidden=true; return; }
+  const p=people[id]; if(!p) return; p.ring.visible=true; p.tag.classList.add('sel');
+  if(focus){ centerT={x:p.x*.6,z:p.z*.6}; zoomT=Math.max(zoomT,1.5); }
+  renderAgentCard();
+}
+function renderAgentCard(){
+  const card=$('#agentCard'); if(!selected){ card.hidden=true; return; }
+  const d=AG[selected]; const mine=S.tasks.filter(t=>t.agent===selected);
+  const aktif=mine.filter(t=>t.status!=='selesai'); const sel=mine.filter(t=>t.status==='selesai').length;
+  card.hidden=false;
+  card.innerHTML='<button class="x" aria-label="Tutup" data-close-card>×</button>'+
+    '<h3><span class="sw" style="background:'+(selected==='ryan'?'#20302E':TEAMS[d.tim].warna)+'"></span>'+esc(d.nama)+'</h3>'+
+    '<div class="role">'+esc(d.peran)+'</div>'+
+    '<div class="tagrow"><span class="chip">'+esc(TEAMS[d.tim].nama)+'</span>'+(d.rak?'<span class="chip">Rak: '+esc(d.rak)+'</span>':'')+'</div>'+
+    (selected==='ryan'
+      ? '<div class="role">'+S.tasks.filter(t=>t.status==='butuh').length+' draf menunggu persetujuanmu.</div><button class="btn primary" data-go="butuh">Buka antrean</button>'
+      : '<div class="role">'+aktif.length+' tugas aktif · '+sel+' selesai</div>'+
+        (aktif[0]?'<button class="btn" data-open="'+aktif[0].id+'">'+esc(short(aktif[0].perihal,38))+'</button>':''));
+}
+
+/* ============ UI PANEL ============ */
+let tab='tugas', filt='semua', arsipQ='', pending=false, resetArm=false;
+function dirty(){ if(pending) return; pending=true; requestAnimationFrame(()=>{ pending=false; renderAll(); }); }
+function renderAll(){
+  const butuh=S.tasks.filter(t=>t.status==='butuh').length, jalan=S.tasks.filter(t=>AKTIF.includes(t.status)).length;
+  $('#cntButuh .n').textContent=butuh; $('#cntJalan .n').textContent=jalan; $('#tabBadge').textContent=butuh; $('#tabBadge').hidden=!butuh;
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
+  const body=$('#tabbody');
+  // jangan render ulang form saat sedang diketik
+  if(tab==='tugas' && body.querySelector('form.newtask') && body.dataset.tab==='tugas'){ $('#taskList').innerHTML=taskListHTML(); renderAgentCard(); return; }
+  if(tab==='arsip' && body.dataset.tab==='arsip'){ $('#arsipList').innerHTML=arsipListHTML(); renderAgentCard(); return; }
+  body.dataset.tab=tab;
+  body.innerHTML=({tugas:viewTugas,butuh:viewButuh,tim:viewTim,kalender:viewKalender,arsip:viewArsip,db:viewDB,log:viewLog})[tab]();
+  if(tab==='tugas') bindForm();
+  if(tab==='arsip') bindArsip();
+  renderAgentCard();
+}
+function goTab(t){ tab=t; $('#tabbody').dataset.tab=''; renderAll(); if(window.innerWidth<=920) $('.panel').scrollIntoView({behavior:'smooth',block:'start'}); }
+
+function taskCard(t){
+  const a=AG[t.agent];
+  return '<button class="task" data-open="'+t.id+'"><div class="t1"><span class="st-pill s-'+t.status+'">'+STATUS[t.status]+'</span>'+
+    '<span class="chip"><span class="sw" style="background:'+TEAMS[a.tim].warna+'"></span>'+esc(a.nama)+'</span>'+(t.contoh?'<span class="contoh">contoh</span>':'')+'</div>'+
+    '<div class="ttl">'+esc(t.perihal)+'</div><div class="meta"><span>'+esc(SUMBER[t.sumber])+'</span><span>'+esc(t.pd)+'</span>'+
+    (t.tenggat?'<span>Tenggat '+tglS(t.tenggat)+'</span>':'')+'<span>'+t.id+'</span></div></button>';
+}
+function taskListHTML(){
+  let ts=S.tasks.slice();
+  if(filt==='aktif') ts=ts.filter(t=>AKTIF.includes(t.status)); else if(filt==='selesai') ts=ts.filter(t=>t.status==='selesai'); else if(filt==='butuh') ts=ts.filter(t=>t.status==='butuh');
+  return ts.length? ts.map(taskCard).join('') : '<div class="empty">Belum ada tugas di kategori ini.</div>';
+}
+function viewTugas(){
+  return '<form class="newtask" id="fNew" autocomplete="off">'+
+    '<div class="sec-h"><h2>Inbox satu pintu</h2><span>dari mana pun asalnya</span></div>'+
+    '<div class="seg" role="radiogroup" aria-label="Sumber">'+['surat','wa','langsung','pimpinan'].map((k,i)=>'<input type="radio" name="sumber" id="sb-'+k+'" value="'+k+'"'+(i===0?' checked':'')+'><label for="sb-'+k+'">'+({surat:'Surat',wa:'WhatsApp',langsung:'Langsung',pimpinan:'Pimpinan'})[k]+'</label>').join('')+'</div>'+
+    '<div class="row2"><label class="fld"><span>Dari (PD / pimpinan)</span><input id="fPd" list="pdList" placeholder="mis. Dinas Kesehatan" required></label>'+
+    '<label class="fld"><span>Tenggat (opsional)</span><input id="fTenggat" type="date"></label></div>'+
+    '<datalist id="pdList">'+PD_LIST.map(p=>'<option value="'+esc(p)+'">').join('')+'</datalist>'+
+    '<label class="fld"><span>Perihal / isi singkat</span><textarea id="fPerihal" placeholder="Tulis seadanya, atau tempel isi chat WA. Contoh: minta pendampingan penyusunan standar pelayanan RSUD" required></textarea></label>'+
+    '<label class="fld" id="fFileWrap"><span>Lampiran surat (opsional)</span><input id="fFile" type="file" accept=".pdf,image/*,.doc,.docx"></label>'+
+    '<div class="route" id="fRoute">Ketik perihal, nanti terlihat ke siapa diteruskan.</div>'+
+    '<div class="actions"><button class="btn primary" type="submit">Masukkan ke inbox</button><span class="sp"></span><span class="note" style="padding:4px 8px">Sekar yang memilah</span></div>'+
+    '</form>'+
+    '<div class="sec-h"><h2>Semua tugas</h2><div class="filter" id="filt">'+[['semua','Semua'],['aktif','Berjalan'],['butuh','Butuh kamu'],['selesai','Selesai']].map(([k,l])=>'<button type="button" data-f="'+k+'" aria-pressed="'+(filt===k)+'">'+l+'</button>').join('')+'</div></div>'+
+    '<div class="list" id="taskList">'+taskListHTML()+'</div>';
+}
+function bindForm(){
+  const f=$('#fNew'), per=$('#fPerihal'), route=$('#fRoute');
+  const upd=()=>{ const v=per.value.trim(); if(!v){ route.textContent='Ketik perihal, nanti terlihat ke siapa diteruskan.'; return; }
+    const d=deteksi(v); const a=AG[d.agent]; route.innerHTML='Akan diteruskan ke <span class="sw" style="background:'+TEAMS[a.tim].warna+'"></span><b>'+esc(a.nama)+'</b> · '+esc(TEAMS[a.tim].nama); };
+  per.addEventListener('input',upd);
+  f.addEventListener('change',e=>{ if(e.target.name==='sumber') $('#fFileWrap').hidden=e.target.value!=='surat'; });
+  f.addEventListener('submit',e=>{ e.preventDefault();
+    const sumber=f.querySelector('input[name=sumber]:checked').value; const pd=$('#fPd').value.trim(); const perihal=per.value.trim();
+    if(!pd||!perihal) return;
+    const file=$('#fFile').files[0];
+    const t=mkTask({sumber,pd,perihal,tenggat:$('#fTenggat').value,file:file?file.name:''});
+    S.tasks.unshift(t); save(); jobRoute(t);
+    f.reset(); $('#fFileWrap').hidden=false; route.textContent='Masuk. Lihat Sekar berjalan mengantar ke timnya.'; filt='semua'; dirty();
+  });
+  $('#filt').addEventListener('click',e=>{ const b=e.target.closest('[data-f]'); if(!b) return; filt=b.dataset.f; $('#tabbody').dataset.tab=''; renderAll(); });
+}
+function viewButuh(){
+  const ts=S.tasks.filter(t=>t.status==='butuh');
+  return '<div class="sec-h"><h2>Butuh persetujuanmu</h2><span>'+ts.length+' draf</span></div>'+
+    '<div class="note">Tidak ada yang keluar ke PD sebelum kamu setujui. Draf bisa diedit langsung, atau dikembalikan dengan catatan revisi.</div>'+
+    '<div class="list">'+(ts.length? ts.map(taskCard).join('') : '<div class="empty">Kosong. Semua draf sudah kamu tinjau.</div>')+'</div>';
+}
+function viewTim(){
+  return Object.entries(TEAMS).filter(([k])=>k!=='ryan').map(([k,t])=>{
+    const ags=AGENTS.filter(a=>a.tim===k);
+    return '<div class="team"><div class="team-h"><span class="sw" style="background:'+t.warna+'"></span>'+esc(t.nama)+'<small>'+ags.length+' agent</small></div>'+
+      ags.map(a=>{ const c=curTask(a.id); const n=S.tasks.filter(x=>x.agent===a.id&&x.status!=='selesai').length;
+        return '<button class="ag" data-agent="'+a.id+'"><span class="av" style="background:'+t.warna+'">'+a.nama[0]+'</span><span><div class="nm">'+esc(a.nama)+'</div><div class="rl">'+esc(a.peran)+'</div></span>'+
+        '<span class="stx'+(c?' on':'')+'">'+(c?STATUS[c.status]:'Santai')+(n?'<br>'+n+' tugas':'')+'</span></button>'; }).join('')+'</div>';
+  }).join('')+'<div class="note">Di versi asli, tiap agent punya <b>instruksi peran</b> (prompt) dan <b>rak rujukan</b> sendiri. Tambah agent baru cukup dengan menambah satu baris di sheet <b>Agen</b>.</div>';
+}
+function viewKalender(){
+  const mo=BLN3.map((m,i)=>'<span class="mo" style="left:'+((i+.5)/12*100)+'%">'+m+'</span>').join('');
+  return '<div class="sec-h"><h2>Tenggat tetap 2027</h2><span>dihitung mundur</span></div>'+
+  '<div class="note">Tanggal masih perkiraan (pertengahan & akhir tahun). Joko mengecek papan ini berkala dan menyalakan tugas otomatis di H-60.</div>'+
+  KALENDER.map(k=>{
+    const d=daysTo(k.tenggat), a=AG[k.agent], y=new Date(k.tenggat).getFullYear();
+    const pos=x=>{ const dt=new Date(x); const s=new Date(y,0,1), e=new Date(y+1,0,1); return Math.max(0,Math.min(100,(dt-s)/(e-s)*100)); };
+    const marks=TAHAP.map(([n],i)=>{ const dd=addDays(k.tenggat,n); return dd.getFullYear()===y?'<span class="mk" style="left:'+pos(dd)+'%;background:'+(n===0?'var(--crit)':'var(--warn)')+'" title="'+esc(TAHAP[i][1])+'"></span>':''; }).join('');
+    return '<div class="cal"><div class="cal-h"><div><h3>'+esc(k.nama)+'</h3><div class="tagrow" style="margin-top:4px"><span class="chip"><span class="sw" style="background:'+TEAMS[a.tim].warna+'"></span>'+a.nama+'</span><span class="chip">Tenggat '+tgl(k.tenggat)+'</span></div></div>'+
+      '<div class="d"><b>'+d+'</b><span>hari lagi</span></div></div>'+
+      '<div class="year"><div class="rail"></div>'+marks+mo+'</div>'+
+      '<div class="steps">'+TAHAP.map(([n,l])=>{ const dd=addDays(k.tenggat,n); return '<div class="step'+(n===0?' last':'')+'"><time>'+(n===0?'H':'H'+n)+' · '+tglS(dd)+'</time><span>'+l+'</span></div>'; }).join('')+'</div>'+
+      '<div class="actions"><button class="btn" data-mulai="'+k.id+'">Mulai sekarang</button></div></div>';
+  }).join('');
+}
+function arsipListHTML(){
+  const q=arsipQ.toLowerCase();
+  const ds=S.arsip.filter(d=>!q|| (d.judul+' '+d.ringkas+' '+d.tag.join(' ')).toLowerCase().includes(q));
+  return ds.length? ds.map(d=>'<div class="doc"><div class="tagrow"><span class="chip">'+esc(d.jenis)+'</span><span class="chip">'+d.tahun+'</span>'+d.tag.map(t=>'<span class="chip">#'+esc(t)+'</span>').join('')+(d.contoh?'<span class="contoh">contoh</span>':'')+'</div>'+
+    '<div class="ttl">'+esc(d.judul)+'</div><p>'+esc(d.ringkas)+'</p></div>').join('') : '<div class="empty">Tidak ada dokumen yang cocok.</div>';
+}
+function viewArsip(){
+  return '<div class="sec-h"><h2>Rak arsip (bahan RAG)</h2><span>'+S.arsip.length+' dokumen</span></div>'+
+  '<div class="note">Mira mencari di sini setiap ada tugas. Di prototipe pencocokannya pakai kata kunci + tag. Di versi asli pakai <b>embedding</b>, jadi surat yang maknanya mirip tetap ketemu walau kata-katanya beda.</div>'+
+  '<input class="search" id="aq" placeholder="Cari judul, isi, atau tag…" value="'+esc(arsipQ)+'">'+
+  '<details class="add"><summary>Tambah dokumen ke arsip</summary><form id="fArsip">'+
+    '<label class="fld"><span>Judul</span><input id="aJudul" required placeholder="mis. Balasan: fasilitasi SOP Dinas Sosial"></label>'+
+    '<div class="row2"><label class="fld"><span>Jenis</span><select id="aJenis"><option>Surat balasan</option><option>Surat masuk</option><option>Aturan</option><option>Laporan</option></select></label>'+
+    '<label class="fld"><span>Tahun</span><input id="aTahun" type="number" value="2026"></label></div>'+
+    '<label class="fld"><span>Topik</span><select id="aTag">'+['sop','probis','tnd','regulasi','skm','fkp','evaluasi','sp','pakaian','umum'].map(t=>'<option>'+t+'</option>').join('')+'</select></label>'+
+    '<label class="fld"><span>Ringkasan / isi pokok</span><textarea id="aRingkas" required></textarea></label>'+
+    '<button class="btn primary" type="submit">Simpan ke arsip</button></form></details>'+
+  '<div class="list" id="arsipList">'+arsipListHTML()+'</div>';
+}
+function bindArsip(){
+  $('#aq').addEventListener('input',e=>{ arsipQ=e.target.value; $('#arsipList').innerHTML=arsipListHTML(); });
+  $('#fArsip').addEventListener('submit',e=>{ e.preventDefault();
+    S.arsip.unshift({id:'a'+Date.now(),judul:$('#aJudul').value.trim(),jenis:$('#aJenis').value,tahun:+$('#aTahun').value||2026,tag:[$('#aTag').value],ringkas:$('#aRingkas').value.trim()});
+    save(); log('mira','menambahkan dokumen baru ke rak arsip'); e.target.reset(); $('#arsipList').innerHTML=arsipListHTML(); });
+}
+function viewDB(){
+  const sch=[
+    ['Tugas','id, dibuat, sumber, pd, perihal, isi, file_drive, topik, agent, status, tenggat, draf, rujukan, catatan_revisi, disetujui_pada','Satu baris = satu permintaan/tugas'],
+    ['Agen','id, nama, tim, peran, instruksi (prompt), rak_rujukan, aktif','Tambah agent = tambah baris'],
+    ['Kalender','kegiatan, tenggat, tahapan (H-60, H-30…), agent, tahun','Tiga tenggat tetap tahunan'],
+    ['Arsip','id, judul, jenis, tahun, pd, topik, link_drive, teks, embedding','Bahan RAG; file asli tetap di Drive'],
+    ['Log','waktu, agent, aksi, tugas_id','Jejak kerja, sekaligus bahan laporan kinerja'],
+  ];
+  return '<div class="sec-h"><h2>Database yang diusulkan</h2><span>gratis</span></div>'+
+  '<div class="stack"><div><b>Tempat data</b><span>Google Sheets: satu file, lima sheet</span></div><div><b>File surat</b><span>Google Drive (folder Arsip & Inbox)</span></div>'+
+  '<div><b>Mesin</b><span>Google Apps Script: menerima tugas, memanggil AI, trigger harian untuk Joko</span></div><div><b>Otak AI</b><span>Gemini API (free tier) atau Claude API bayar per pakai</span></div>'+
+  '<div><b>Tampilan</b><span>Halaman ini, membaca & menulis ke Sheets lewat Apps Script</span></div></div>'+
+  '<div class="tbl-wrap"><table><thead><tr><th>Sheet</th><th>Kolom</th><th>Catatan</th></tr></thead><tbody>'+sch.map(r=>'<tr><td><b>'+r[0]+'</b></td><td><code>'+r[1]+'</code></td><td>'+r[2]+'</td></tr>').join('')+'</tbody></table></div>'+
+  '<div class="sec-h"><h2>Alur data</h2></div>'+
+  '<div class="flow"><span>Inbox</span><i>→</i><span>Sheet Tugas</span><i>→</i><span>Apps Script</span><i>→</i><span>Cari di Arsip</span><i>→</i><span>AI susun draf</span><i>→</i><span>Butuh kamu</span><i>→</i><span>Disetujui + Log</span></div>'+
+  '<div class="note">Sekarang data prototipe hanya tersimpan di browser ini. Tombol di bawah menyalin seluruh isinya sebagai JSON, bentuknya sama dengan kolom sheet di atas, jadi nanti tinggal dipindah.</div>'+
+  '<div class="actions"><button class="btn" id="copyJson">Salin data (JSON)</button><button class="btn danger" id="resetData">'+(resetArm?'Klik lagi untuk konfirmasi':'Kembalikan data contoh')+'</button></div>';
+}
+function viewLog(){
+  const ls=S.logs.slice().reverse();
+  return '<div class="sec-h"><h2>Log kantor</h2><span>'+S.logs.length+' entri</span></div>'+
+  '<div class="log">'+ls.map(l=>'<div class="e"><time>'+jam(l.t)+'</time><span class="who" style="background:'+teamColor(l.a)+'">'+esc((AG[l.a]||RYAN).nama)+'</span><span>'+esc(l.msg)+'</span></div>').join('')+'</div>';
+}
+
+/* ============ MODAL TUGAS ============ */
+function openTask(id){
+  const t=S.tasks.find(x=>x.id===id); if(!t) return; const a=AG[t.agent];
+  const refs=(t.rujukan||[]).map(r=>({r,d:S.arsip.find(x=>x.id===r.id)})).filter(x=>x.d);
+  const sheet=$('#sheet');
+  sheet.innerHTML='<div class="tagrow"><span class="st-pill s-'+t.status+'">'+STATUS[t.status]+'</span><span class="chip">'+t.id+'</span>'+(t.contoh?'<span class="contoh">contoh</span>':'')+'</div>'+
+    '<h2>'+esc(t.perihal)+'</h2>'+
+    '<div class="kv"><div><small>Sumber</small><b>'+esc(SUMBER[t.sumber])+'</b></div><div><small>Dari</small><b>'+esc(t.pd)+'</b></div>'+
+    '<div><small>Dikerjakan</small><b>'+esc(a.nama)+' · '+esc(TEAMS[a.tim].nama)+'</b></div><div><small>Tenggat</small><b>'+(t.tenggat?tgl(t.tenggat):'—')+'</b></div></div>'+
+    (t.file?'<div class="note">Lampiran: <b>'+esc(t.file)+'</b> (prototipe belum membaca isi file)</div>':'')+
+    (refs.length?'<div class="sec-h"><h2>Rujukan dari arsip</h2><span>ditemukan Mira</span></div><div class="refs">'+refs.map(({r,d})=>'<div class="ref"><span>'+esc(d.judul)+'<br><small>'+esc(d.jenis)+' · '+d.tahun+'</small></span><span style="display:grid;gap:3px;justify-items:end"><small>'+Math.round(r.skor*100)+'% cocok</small><span class="bar"><i style="width:'+Math.round(r.skor*100)+'%"></i></span></span></div>').join('')+'</div>':'')+
+    (t.draf
+      ? '<div class="sec-h"><h2>Draf</h2><span>dari templat · simulasi AI</span></div><textarea class="draf" id="drafTxt" '+(t.status==='butuh'?'':'readonly')+'>'+esc(t.draf)+'</textarea>'
+      : '<div class="empty">'+esc(a.nama)+' sedang mengerjakan. Status: '+STATUS[t.status]+'.</div>')+
+    (t.revisi.length?'<div class="hist">'+t.revisi.map((r,i)=>'<span>Revisi '+(i+1)+' · '+jam(r.t)+': '+esc(r.catatan)+'</span>').join('')+'</div>':'')+
+    (t.status==='butuh'
+      ? '<label class="fld"><span>Catatan revisi (kalau mau dikembalikan)</span><input id="revNote" placeholder="mis. tambahkan jadwal pendampingan minggu depan"></label>'+
+        '<div class="actions"><button class="btn ok" data-approve="'+t.id+'">Setujui</button><button class="btn" data-revise="'+t.id+'">Kembalikan untuk revisi</button><span class="sp"></span><button class="btn ghost" data-copy>Salin teks</button><button class="btn ghost" data-close>Tutup</button></div>'
+      : '<div class="actions">'+(t.draf?'<button class="btn ghost" data-copy>Salin teks</button>':'')+'<span class="sp"></span><button class="btn danger" data-del="'+t.id+'">Hapus</button><button class="btn" data-close>Tutup</button></div>');
+  $('#modal').hidden=false;
+}
+function closeModal(){ $('#modal').hidden=true; }
+
+/* ============ EVENT GLOBAL ============ */
+document.addEventListener('click',e=>{
+  const g=e.target.closest('[data-go]'); if(g){ goTab(g.dataset.go); return; }
+  const tb=e.target.closest('#tabs [data-tab]'); if(tb){ tab=tb.dataset.tab; $('#tabbody').dataset.tab=''; resetArm=false; renderAll(); return; }
+  const op=e.target.closest('[data-open]'); if(op){ openTask(op.dataset.open); return; }
+  const ag=e.target.closest('[data-agent]'); if(ag){ selectAgent(ag.dataset.agent,true); if(window.innerWidth<=920) stage.scrollIntoView({behavior:'smooth'}); return; }
+  if(e.target.closest('[data-close-card]')){ selectAgent(null); return; }
+  if(e.target.closest('[data-close]') || e.target.id==='modal'){ closeModal(); return; }
+  const ap=e.target.closest('[data-approve]'); if(ap){ const t=S.tasks.find(x=>x.id===ap.dataset.approve); const tx=$('#drafTxt'); if(tx) t.draf=tx.value;
+    t.status='selesai'; t.disetujui=new Date().toISOString(); save(); log('ryan','menyetujui draf "'+short(t.perihal,40)+'"'); closeModal(); dirty(); return; }
+  const rv=e.target.closest('[data-revise]'); if(rv){ const t=S.tasks.find(x=>x.id===rv.dataset.revise); const note=$('#revNote').value.trim();
+    if(!note){ $('#revNote').focus(); $('#revNote').placeholder='Isi dulu catatannya, biar agent tahu apa yang diubah'; return; }
+    const tx=$('#drafTxt'); if(tx) t.draf=tx.value; t.revisi.push({t:new Date().toISOString(),catatan:note}); t.status='revisi'; save();
+    log('ryan','mengembalikan draf ke '+AG[t.agent].nama+': '+note); jobWork(t,true); closeModal(); dirty(); return; }
+  if(e.target.closest('[data-copy]')){ const tx=$('#drafTxt'); if(!tx) return; const b=e.target.closest('[data-copy]');
+    const done=()=>{ b.textContent='Tersalin'; setTimeout(()=>b.textContent='Salin teks',1500); };
+    try{ navigator.clipboard.writeText(tx.value).then(done,()=>{ tx.select(); }); }catch(err){ tx.select(); } return; }
+  const del=e.target.closest('[data-del]'); if(del){ if(del.dataset.arm){ S.tasks=S.tasks.filter(x=>x.id!==del.dataset.del); save(); closeModal(); dirty(); } else { del.dataset.arm='1'; del.textContent='Klik lagi untuk hapus'; } return; }
+  const mu=e.target.closest('[data-mulai]'); if(mu){ const k=KALENDER.find(x=>x.id===mu.dataset.mulai);
+    const t=mkTask({sumber:'rutin',pd:'Seluruh perangkat daerah',perihal:'Permintaan data '+k.nama.toLowerCase()+' tahun 2027',tenggat:addDays(k.tenggat,-30).toISOString().slice(0,10),agent:k.agent,topik:/survei/i.test(k.nama)?'skm':/forum/i.test(k.nama)?'fkp':'evaluasi'});
+    S.tasks.unshift(t); save(); log('joko','menyalakan tugas rutin: '+k.nama); jobRoute(t); goTab('tugas'); return; }
+  if(e.target.id==='copyJson'){ const b=e.target; const txt=JSON.stringify({tugas:S.tasks,arsip:S.arsip,log:S.logs},null,2);
+    try{ navigator.clipboard.writeText(txt).then(()=>{ b.textContent='Tersalin'; },()=>{ b.textContent='Gagal menyalin'; }); }catch(err){ b.textContent='Gagal menyalin'; } return; }
+  if(e.target.id==='resetData'){ if(!resetArm){ resetArm=true; $('#tabbody').dataset.tab=''; renderAll(); return; }
+    resetArm=false; Object.values(people).forEach(p=>{ p.jobs=[]; p.cur=null; p.x=p.home.x; p.z=p.home.z; }); seedState(); save(); resumeJobs(); $('#tabbody').dataset.tab=''; renderAll(); return; }
+});
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !$('#modal').hidden) closeModal(); });
+$('#btnNew').addEventListener('click',()=>{ tab='tugas'; $('#tabbody').dataset.tab=''; renderAll(); const f=$('#fPd'); if(f){ f.focus(); f.scrollIntoView({behavior:'smooth',block:'center'}); } });
+
+function resumeJobs(){
+  S.tasks.slice().reverse().forEach(t=>{
+    if(t.status==='dipilah') jobRoute(t);
+    else if(t.status==='antre'||t.status==='rujukan'||t.status==='menyusun') jobWork(t,false);
+    else if(t.status==='revisi') jobWork(t,true);
+  });
+}
+
+/* ============ LOGO & PWA (ikon + manifest ditanam) ============ */
+function drawLogo(c,s){
+  const x=c.getContext('2d'); x.clearRect(0,0,s,s);
+  const r=s*.22; x.fillStyle='#0F6E69'; x.beginPath(); x.moveTo(r,0); x.arcTo(s,0,s,s,r); x.arcTo(s,s,0,s,r); x.arcTo(0,s,0,0,r); x.arcTo(0,0,s,0,r); x.fill();
+  const cx=s/2, cy=s*.54, w=s*.3, h=s*.17;
+  const face=(pts,col)=>{ x.fillStyle=col; x.beginPath(); pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1])); x.closePath(); x.fill(); };
+  face([[cx,cy-h],[cx+w,cy-h*2],[cx,cy-h*3],[cx-w,cy-h*2]],'#F4C15D');
+  face([[cx-w,cy-h*2],[cx,cy-h],[cx,cy+h*1.4],[cx-w,cy+h*.4]],'#E4ECEA');
+  face([[cx+w,cy-h*2],[cx,cy-h],[cx,cy+h*1.4],[cx+w,cy+h*.4]],'#B9D6D2');
+  x.fillStyle='#0F6E69'; for(let i=0;i<2;i++) for(let j=0;j<2;j++){ x.fillRect(cx-w*.72+i*w*.36, cy-h*.55+j*h*.75 + i*h*.18, w*.18, h*.42); }
+}
+try{
+  drawLogo($('#logo'),80);
+  const big=document.createElement('canvas'); big.width=big.height=512; drawLogo(big,512); const png=big.toDataURL('image/png');
+  const ai=document.createElement('link'); ai.rel='apple-touch-icon'; ai.href=png; document.head.appendChild(ai);
+  const fi=document.createElement('link'); fi.rel='icon'; fi.href=png; document.head.appendChild(fi);
+  const man={name:'Kantor Yanlik',short_name:'Kantor Yanlik',display:'standalone',background_color:'#EDF1F0',theme_color:'#0F6E69',start_url:location.href.split('#')[0],
+    icons:[{src:png,sizes:'512x512',type:'image/png',purpose:'any maskable'}]};
+  const ml=document.createElement('link'); ml.rel='manifest'; ml.href='data:application/manifest+json,'+encodeURIComponent(JSON.stringify(man)); document.head.appendChild(ml);
+}catch(e){}
+
+/* ============ MULAI ============ */
+load();
+renderAll();
+if(has3D){
+  try{ build3D(); resumeJobs(); requestAnimationFrame(frame); }
+  catch(err){ console.error(err); stage.insertAdjacentHTML('beforeend','<div class="empty" style="position:absolute;inset:40px">Tampilan 3D tidak bisa dimuat di perangkat ini. Panel kerja tetap berfungsi.</div>'); }
+} else {
+  stage.insertAdjacentHTML('beforeend','<div class="empty" style="position:absolute;inset:40px">Pustaka 3D gagal dimuat. Panel kerja tetap berfungsi.</div>');
+}
+})();
+</script>
+
+</body></html>

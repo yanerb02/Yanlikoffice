@@ -131,6 +131,8 @@ form.newtask{display:grid;gap:10px;background:var(--surface-2);border:1px solid 
 .task .meta{font-size:11.5px;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
 .st-pill{font-size:10.5px;font-weight:800;border-radius:5px;padding:2px 7px;letter-spacing:.02em}
 .s-dipilah,.s-antre{background:var(--surface-2);color:var(--muted)}
+.s-dibaca{background:var(--info-soft);color:var(--info)}
+.s-x{background:var(--surface-2);color:var(--muted)}
 .s-rujukan,.s-menyusun{background:var(--info-soft);color:var(--info)}
 .s-revisi{background:var(--info-soft);color:var(--info)}
 .s-butuh{background:var(--warn-soft);color:var(--warn)}
@@ -234,6 +236,7 @@ tr:last-child td{border-bottom:0}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 </style>
 
+
 </head>
 <body>
 <div class="app">
@@ -307,8 +310,9 @@ const AGENTS = [
 ];
 const RYAN = {id:'ryan', nama:'Ryan', tim:'ryan', peran:'Kamu: meninjau & menyetujui draf', hair:'#111', skin:'#C99068'};
 const SUMBER = {surat:'Surat resmi', wa:'WhatsApp', langsung:'Datang langsung', pimpinan:'Perintah pimpinan', rutin:'Kalender rutin'};
-const STATUS = {dipilah:'Dipilah', antre:'Antre', rujukan:'Cari rujukan', menyusun:'Menyusun draf', revisi:'Direvisi', butuh:'Butuh kamu', selesai:'Selesai'};
-const AKTIF = ['dipilah','antre','rujukan','menyusun','revisi'];
+const TL = {balas:'Surat balasan', minta_data_pd:'Minta data ke PD', undangan:'Undangan / rapat', teruskan:'Teruskan (nota dinas)', arsip:'Cukup diarsipkan'};
+const STATUS = {dibaca:'Dibaca Sekar', dipilah:'Dipilah', antre:'Antre', rujukan:'Cari rujukan', menyusun:'Menyusun draf', revisi:'Direvisi', butuh:'Butuh kamu', selesai:'Selesai'};
+const AKTIF = ['dibaca','dipilah','antre','rujukan','menyusun','revisi'];
 
 const TOPIK = [
   {k:'sp',       re:/standar pelayanan|maklumat pelayanan/i, agent:'danu'},
@@ -628,12 +632,34 @@ function stepAgent(p,dt){
 function goHome(p){ return {move:p.home, face:p.def.id==='sekar'?0:Math.PI}; }
 
 /* Alur tugas: Sekar memilah → agent cari rujukan ke rak → susun draf → antar ke Ryan */
+function bacaDemo(t){ const x=(t.perihal+' '+(t.isi||'')).toLowerCase();
+  t.tindak = /data|laporan|rekap|isian|formulir/.test(x)?'minta_data_pd' : /undang|rapat|sosialisasi|bimtek/.test(x)?'undangan' : /tembusan|diteruskan|disposisi/.test(x)?'teruskan' : /pemberitahuan|edaran/.test(x)?'arsip' : 'balas'; }
+function rutekan(task, s){
+  const tgt=people[task.agent];
+  if(task.agent==='sekar'){ s.jobs.push([{do:()=>{ setStatus(task,'antre'); log('sekar','menangani sendiri sebagai konsultasi umum'); jobWork(task); }}]); return; }
+  s.jobs.push([{move:tgt.visit},{wait:.6},{do:()=>{ setStatus(task,'antre'); log('sekar','meneruskan ke '+tgt.def.nama+' ('+TEAMS[tgt.def.tim].nama+')'+(task.tindak?' sebagai: '+(TL[task.tindak]||task.tindak):'')); jobWork(task); }},goHome(s)]);
+}
 function jobRoute(task){
-  const s=people.sekar, tgt=people[task.agent];
+  const s=people.sekar;
+  const baca = task.status==='dibaca' || task.perluBaca || (!SERVER && task.sumber==='surat' && task.file);
+  if(baca){
+    const steps=[{do:()=>{ setStatus(task,'dibaca'); log('sekar','menerima '+SUMBER[task.sumber].toLowerCase()+' dari '+task.pd+', membaca isi surat dulu'); }},{wait:1}];
+    if(SERVER){
+      steps.push({call:done=>srv('analisaSurat',task.id).then(r=>{ Object.assign(task,r||{}); task.perluBaca=false; done(); }).catch(e=>{ task._err=errMsg(e); done(); })});
+      steps.push({do:()=>{
+        if(task._err){ log('sistem','Sekar gagal membaca surat '+task.id+': '+task._err+'. Diteruskan manual sebagai balasan.'); task._err=null; task.perluBaca=false; task.tindak=task.tindak||'balas'; const d=deteksi(task.perihal); task.agent=d.agent; task.topik=d.topik; }
+        else { log('sekar','selesai membaca: '+(task.analisa&&task.analisa.permintaan?short(task.analisa.permintaan,90):task.perihal)); log('sekar','jenis tindak lanjut: '+(task.tindakLabel||TL[task.tindak]||task.tindak)+(task.analisa&&task.analisa.alasan?' ('+short(task.analisa.alasan,80)+')':'')); }
+        save(); dirty(); rutekan(task,s);
+      }});
+    } else {
+      steps.push({wait:2},{do:()=>{ bacaDemo(task); const d=deteksi(task.perihal+' '+(task.isi||'')); task.agent=d.agent; task.topik=d.topik; task.analisa={permintaan:task.perihal,alasan:'simulasi bacaan (demo)'};
+        log('sekar','selesai membaca (simulasi). Jenis tindak lanjut: '+TL[task.tindak]); save(); dirty(); rutekan(task,s); }});
+    }
+    s.jobs.push(steps); return;
+  }
+  if(!task.tindak) task.tindak='balas';
   const steps=[{do:()=>{ setStatus(task,'dipilah'); log('sekar','menerima '+SUMBER[task.sumber].toLowerCase()+' dari '+task.pd+': "'+short(task.perihal)+'"'); }},{wait:1.2}];
-  if(task.agent==='sekar'){ steps.push({do:()=>{ setStatus(task,'antre'); log('sekar','menangani sendiri sebagai konsultasi umum'); jobWork(task); }}); }
-  else steps.push({move:tgt.visit},{wait:.6},{do:()=>{ setStatus(task,'antre'); log('sekar','meneruskan ke '+tgt.def.nama+' ('+TEAMS[tgt.def.tim].nama+')'); jobWork(task); }},goHome(s));
-  s.jobs.push(steps);
+  s.jobs.push(steps); rutekan(task,s);
 }
 function jobWork(task,isRev){
   const p=people[task.agent]; const steps=[];
@@ -695,8 +721,8 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 function curTask(id){
-  if(id==='sekar') { const t=S.tasks.find(t=>t.status==='dipilah'); if(t) return t; }
-  return S.tasks.find(t=>t.agent===id && AKTIF.includes(t.status) && t.status!=='dipilah' && t.status!=='antre') || null;
+  if(id==='sekar') { const t=S.tasks.find(t=>t.status==='dipilah'||t.status==='dibaca'); if(t) return t; }
+  return S.tasks.find(t=>t.agent===id && AKTIF.includes(t.status) && t.status!=='dipilah' && t.status!=='dibaca' && t.status!=='antre') || null;
 }
 
 function selectAgent(id,focus){
@@ -744,7 +770,7 @@ function goTab(t){ tab=t; $('#tabbody').dataset.tab=''; renderAll(); if(window.i
 function taskCard(t){
   const a=AG[t.agent];
   return '<button class="task" data-open="'+t.id+'"><div class="t1"><span class="st-pill s-'+t.status+'">'+STATUS[t.status]+'</span>'+
-    '<span class="chip"><span class="sw" style="background:'+TEAMS[a.tim].warna+'"></span>'+esc(a.nama)+'</span>'+(t.contoh?'<span class="contoh">contoh</span>':'')+'</div>'+
+    '<span class="chip"><span class="sw" style="background:'+TEAMS[a.tim].warna+'"></span>'+esc(a.nama)+'</span>'+(t.tindak?'<span class="chip">'+esc(t.tindakLabel||TL[t.tindak]||t.tindak)+'</span>':'')+(t.contoh?'<span class="contoh">contoh</span>':'')+'</div>'+
     '<div class="ttl">'+esc(t.perihal)+'</div><div class="meta"><span>'+esc(SUMBER[t.sumber])+'</span><span>'+esc(t.pd)+'</span>'+
     (t.tenggat?'<span>Tenggat '+tglS(t.tenggat)+'</span>':'')+'<span>'+t.id+'</span></div></button>';
 }
@@ -760,7 +786,7 @@ function viewTugas(){
     '<div class="row2"><label class="fld"><span>Dari (PD / pimpinan)</span><input id="fPd" list="pdList" placeholder="mis. Dinas Kesehatan" required></label>'+
     '<label class="fld"><span>Tenggat (opsional)</span><input id="fTenggat" type="date"></label></div>'+
     '<datalist id="pdList">'+PD_LIST.map(p=>'<option value="'+esc(p)+'">').join('')+'</datalist>'+
-    '<label class="fld"><span>Perihal / isi singkat</span><textarea id="fPerihal" placeholder="Tulis seadanya, atau tempel isi chat WA. Contoh: minta pendampingan penyusunan standar pelayanan RSUD" required></textarea></label>'+
+    '<label class="fld"><span>Perihal / isi singkat</span><textarea id="fPerihal" placeholder="Tulis seadanya, atau tempel isi chat WA. Kalau melampirkan surat (PDF/foto), boleh dikosongkan: Sekar membacanya dulu."></textarea></label>'+
     '<label class="fld" id="fFileWrap"><span>Lampiran surat (opsional)</span><input id="fFile" type="file" accept=".pdf,image/*,.doc,.docx"></label>'+
     '<div class="route" id="fRoute">Ketik perihal, nanti terlihat ke siapa diteruskan.</div>'+
     '<div class="actions"><button class="btn primary" type="submit">Masukkan ke inbox</button><span class="sp"></span><span class="note" style="padding:4px 8px">Sekar yang memilah</span></div>'+
@@ -770,18 +796,19 @@ function viewTugas(){
 }
 function bindForm(){
   const f=$('#fNew'), per=$('#fPerihal'), route=$('#fRoute');
-  const upd=()=>{ const v=per.value.trim(); if(!v){ route.textContent='Ketik perihal, nanti terlihat ke siapa diteruskan.'; return; }
+  const upd=()=>{ const v=per.value.trim(); if($('#fFile').files[0]&&$('#sb-surat').checked&&!v){ route.textContent='Sekar akan membaca suratnya dulu, lalu memilih jenis tindak lanjut dan timnya.'; return; } if(!v){ route.textContent='Ketik perihal, atau lampirkan surat supaya Sekar membacanya dulu.'; return; }
     const d=deteksi(v); const a=AG[d.agent]; route.innerHTML='Akan diteruskan ke <span class="sw" style="background:'+TEAMS[a.tim].warna+'"></span><b>'+esc(a.nama)+'</b> · '+esc(TEAMS[a.tim].nama); };
-  per.addEventListener('input',upd);
+  per.addEventListener('input',upd); $('#fFile').addEventListener('change',upd);
   f.addEventListener('change',e=>{ if(e.target.name==='sumber') $('#fFileWrap').hidden=e.target.value!=='surat'; });
   f.addEventListener('submit',e=>{ e.preventDefault();
-    const sumber=f.querySelector('input[name=sumber]:checked').value; const pd=$('#fPd').value.trim(); const perihal=per.value.trim();
-    if(!pd||!perihal) return;
-    const file=$('#fFile').files[0];
+    const sumber=f.querySelector('input[name=sumber]:checked').value; const pd=$('#fPd').value.trim(); let perihal=per.value.trim();
+    const file=$('#fFile').files[0]; const bacaFile=file&&sumber==='surat';
+    if(!pd||(!perihal&&!bacaFile)){ route.textContent='Isi asal surat, lalu perihal atau lampiran.'; return; }
+    if(!perihal) perihal='Surat masuk: '+file.name;
     if(SERVER){
       const btn=f.querySelector('button[type=submit]'); btn.disabled=true; route.textContent='Mengirim…';
       const kirim=fo=>srv('addTask',{sumber,pd,perihal,tenggat:$('#fTenggat').value,file:fo}).then(t=>{
-        S.tasks.unshift(t); jobRoute(t); f.reset(); $('#fFileWrap').hidden=false; route.textContent='Masuk. Lihat Sekar mengantar ke timnya.'; btn.disabled=false; filt='semua'; dirty();
+        S.tasks.unshift(t); if(bacaFile&&t.status!=='dibaca') t.status='dibaca'; jobRoute(t); f.reset(); $('#fFileWrap').hidden=false; route.textContent=bacaFile?'Masuk. Sekar membaca suratnya dulu.':'Masuk. Lihat Sekar mengantar ke timnya.'; btn.disabled=false; filt='semua'; dirty();
       }).catch(e=>{ route.textContent='Gagal mengirim: '+errMsg(e); btn.disabled=false; });
       if(file){
         if(file.size>20*1024*1024){ route.textContent='Lampiran terlalu besar, maksimal 20 MB.'; btn.disabled=false; return; }
@@ -919,7 +946,8 @@ function openTask(id){
     '<h2>'+esc(t.perihal)+'</h2>'+
     '<div class="kv"><div><small>Sumber</small><b>'+esc(SUMBER[t.sumber])+'</b></div><div><small>Dari</small><b>'+esc(t.pd)+'</b></div>'+
     '<div><small>Dikerjakan</small><b>'+esc(a.nama)+' · '+esc(TEAMS[a.tim].nama)+'</b></div><div><small>Tenggat</small><b>'+(t.tenggat?tgl(t.tenggat):'—')+'</b></div></div>'+
-    (t.file?'<div class="note">Lampiran: <b>'+esc(t.file)+'</b> (prototipe belum membaca isi file)</div>':'')+
+    (t.analisa&&(t.analisa.permintaan||t.analisa.alasan)?'<div class="note"><b>Hasil bacaan Sekar</b>'+(t.tindak?' · '+esc(t.tindakLabel||TL[t.tindak]||t.tindak):'')+(t.analisa.nomor_surat?'<br>No. surat: '+esc(t.analisa.nomor_surat):'')+(t.analisa.permintaan?'<br>Yang diminta: '+esc(t.analisa.permintaan):'')+(t.analisa.alasan?'<br>Alasan: '+esc(t.analisa.alasan):'')+'</div>':'')+
+    (t.file?'<div class="note">Lampiran: <b>'+esc(t.file)+'</b> '+(SERVER?'':'(demo: isi file tidak dibaca)')+'</div>':'')+
     (refs.length?'<div class="sec-h"><h2>Rujukan dari arsip</h2><span>ditemukan Mira</span></div><div class="refs">'+refs.map(({r,d})=>'<div class="ref"><span>'+esc(d.judul)+'<br><small>'+esc(d.jenis)+' · '+d.tahun+'</small></span><span style="display:grid;gap:3px;justify-items:end"><small>'+Math.round(r.skor*100)+'% cocok</small><span class="bar"><i style="width:'+Math.round(r.skor*100)+'%"></i></span></span></div>').join('')+'</div>':'')+
     (t.draf
       ? '<div class="sec-h"><h2>Draf</h2><span>'+(SERVER?'disusun AI · periksa sebelum disetujui':'dari templat · simulasi AI')+'</span></div><textarea class="draf" id="drafTxt" '+(t.status==='butuh'?'':'readonly')+'>'+esc(t.draf)+'</textarea>'
@@ -996,7 +1024,7 @@ $('#btnNew').addEventListener('click',()=>{ tab='tugas'; $('#tabbody').dataset.t
 
 function resumeJobs(){
   S.tasks.slice().reverse().forEach(t=>{
-    if(t.status==='dipilah') jobRoute(t);
+    if(t.status==='dipilah'||t.status==='dibaca') jobRoute(t);
     else if(t.status==='antre'||t.status==='rujukan'||t.status==='menyusun') jobWork(t,false);
     else if(t.status==='revisi') jobWork(t,true);
   });

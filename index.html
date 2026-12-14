@@ -236,9 +236,7 @@ tr:last-child td{border-bottom:0}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 </style>
 
-
-</head>
-<body>
+</head><body>
 <div class="app">
   <header class="top">
     <div class="brand">
@@ -635,7 +633,7 @@ function buildHall(){
   box(scene,.5,1.9,.45,'#6B4A2E',8.6,.95,2.0); [.4,.9,1.4].forEach((y,i)=>box(scene,.4,.3,.35,['#B3412F','#2E6F9E','#C9A23A'][i],8.6,y+.1,2.0,{noShadow:true}));
   // tanaman & lampu
   plant(-13.4,-8.4,true); plant(7.4,-8.4); plant(-13.4,7.6); plant(-1.9,7.9); plant(-2,-0.5); plant(13.4,-8.4,true);
-  lampFloor(-5.2,2.9); lampFloor(7.2,0.9);
+  lampFloor(-5.2,2.9); lampFloor(-13.4,1.5);
 }
 
 /* ---------- area istirahat (sayap selatan) ---------- */
@@ -730,6 +728,7 @@ function build3D(){
   const r=makePerson(RYAN,true); Object.assign(r,{def:RYAN,home:{x:10.8,z:3.65},x:10.8,z:3.65,face:0,jobs:[],cur:null,si:0,t:0,me:true,ph:0,mood:''});
   people.ryan=r; makeTag(r);
 
+  buildPets();
   bindStage(); resize(); new ResizeObserver(resize).observe(stage);
 }
 
@@ -782,6 +781,7 @@ function stepAgent(p,dt){
     else { const s=Math.min(d,3.2*dt); p.x+=dx/d*s; p.z+=dz/d*s; p.face=Math.atan2(dx,dz); p.walk=true; } }
   else if(st.wait!=null){ p.walk=false; p.t+=dt; if(p.t>=st.wait){ p.t=0; p.si++; } }
   else if(st.call){ p.walk=false; if(!st._s){ st._s=true; st.call(()=>{ st._d=true; }); } if(st._d) p.si++; }
+  else if(st.until){ p.walk=false; if(st.until()) p.si++; }
   else if(st.do){ try{ st.do(); }catch(err){ console.error(err); } p.si++; }
 }
 function goHome(p){ return {move:p.home, face:p.def.id==='sekar'?0:Math.PI}; }
@@ -886,10 +886,87 @@ function jokoPatrol(dt){
   j.jobs.push([{move:BOARD,face:Math.PI/2},{wait:1.5},{do:()=>{ if(next) log('joko','cek kalender: '+next.d+' hari lagi menuju '+next.k.nama); }},goHome(j)]);
 }
 
+
+/* ============ KUCING & ANJING ============ */
+const PNODE={A:[-4,-2.8],B:[-4,9.7],C:[7.3,9.7],D:[7.3,-2.8],L1:[-12,-2.8],L2:[-9,9.7],M:[2,9.7],N:[11,9.7],P:[10.9,11.0]};
+const PEDGE={A:['L1','B'],B:['A','L2','M'],M:['B','C'],C:['M','D','N'],D:['C'],L1:['A'],L2:['B'],N:['C','P'],P:['N']};
+const pets=[];
+function buildPets(){
+  const mk=(nama,warna,perut,anjing)=>{
+    const g=new THREE.Group(), k=anjing?1.25:1;
+    const body=box(g,.26*k,.2*k,.55*k,warna,0,.3*k,0); box(g,.2*k,.14*k,.26*k,perut,0,.24*k,.06*k,{noShadow:true});
+    const head=new THREE.Group(); head.position.set(0,.42*k,.33*k); g.add(head);
+    box(head,.22*k,.2*k,.22*k,warna,0,0,0); box(head,.1*k,.08*k,.1*k,perut,0,-.05*k,.13*k,{noShadow:true});
+    box(head,.03,.03,.03,'#111',-.05*k,.03*k,.12*k,{noShadow:true}); box(head,.03,.03,.03,'#111',.05*k,.03*k,.12*k,{noShadow:true});
+    if(anjing){ box(head,.07,.16,.06,'#5A3A22',-.13,-.02,0,{noShadow:true}); box(head,.07,.16,.06,'#5A3A22',.13,-.02,0,{noShadow:true}); }
+    else { box(head,.06,.09,.05,warna,-.07,.14,0,{noShadow:true}); box(head,.06,.09,.05,warna,.07,.14,0,{noShadow:true}); }
+    const tail=new THREE.Group(); tail.position.set(0,.36*k,-.28*k); g.add(tail); box(tail,.06,anjing?.26:.3,.06,warna,0,anjing?.1:.12,-.02,{noShadow:true}); tail.rotation.x=anjing?.7:.2;
+    const legs=[[-.09,.2],[.09,.2],[-.09,-.2],[.09,-.2]].map(([x,z])=>{ const l=new THREE.Group(); l.position.set(x*k,.22*k,z*k); g.add(l); box(l,.07,.22*k,.07,perut,0,-.11*k,0,{noShadow:true}); return l; });
+    scene.add(g);
+    const p={nama,g,head,tail,legs,body,anjing,node:anjing?'C':'B',x:0,z:0,face:0,to:null,pause:2+Math.random()*3,mode:'diam',ph:0,k,spd:anjing?1.5:1.2};
+    p.x=PNODE[p.node][0]+(anjing?-.4:.4); p.z=PNODE[p.node][1]-.5; g.position.set(p.x,0,p.z); pets.push(p);
+  };
+  mk('Mochi','#D98A3D','#F3E3C9',false); mk('Bruno','#8A5A34','#F2EBDD',true);
+}
+function petsStep(dt){
+  pets.forEach(p=>{
+    p.ph+=dt*(p.mode==='jalan'?(p.anjing?12:10):1.4);
+    if(p.mode==='jalan'){
+      const [tx,tz]=PNODE[p.to]; const dx=tx-p.x, dz=tz-p.z, d=Math.hypot(dx,dz);
+      if(d<.08){ p.node=p.to; p.mode='diam'; p.pause=1.5+Math.random()*6; if(Math.random()<.4) p.mode='tidur', p.pause=8+Math.random()*10; }
+      else { const s=Math.min(d,p.spd*dt); p.x+=dx/d*s; p.z+=dz/d*s; p.face=Math.atan2(dx,dz); }
+    } else {
+      p.pause-=dt;
+      if(p.pause<=0){ const nb=PEDGE[p.node]; p.to=nb[Math.floor(Math.random()*nb.length)]; p.mode='jalan'; }
+    }
+    const walk=p.mode==='jalan', sleep=p.mode==='tidur';
+    p.g.position.set(p.x,0,p.z);
+    let df=p.face-p.g.rotation.y; df=Math.atan2(Math.sin(df),Math.cos(df)); p.g.rotation.y+=df*Math.min(1,dt*8);
+    p.g.scale.y+=((sleep?.55:1)-p.g.scale.y)*Math.min(1,dt*6);
+    p.legs.forEach((l,i)=>{ l.rotation.x= walk? Math.sin(p.ph+(i%2?Math.PI:0)+(i>1?Math.PI/2:0))*.7 : 0; });
+    p.tail.rotation.z= walk? 0 : Math.sin(p.ph*(p.anjing?5:2))*(p.anjing?.5:.2);
+    p.head.rotation.x= sleep? .5 : (walk? 0 : Math.sin(p.ph*.7)*.05);
+  });
+}
+
+/* ============ AGEN MENCARI RYAN (kamu tidak aktif di aplikasi) ============ */
+const IDLE_MS = window.__idleMs || 5*60*1000;
+let lastAct=Date.now(), away=false, searchers=[], pingT=0, mencariT=10;
+const CARI_SPOT=[{x:9.4,z:5.9},{x:10.6,z:6.5},{x:11.8,z:6.0}];
+function sentuh(){
+  lastAct=Date.now(); if(away) pulangCari();
+  if(SERVER && Date.now()-pingT>3*60*1000){ pingT=Date.now(); try{ srv('hadir').catch(()=>{}); }catch(e){} }
+}
+['pointerdown','keydown','touchstart','wheel'].forEach(ev=>addEventListener(ev,sentuh,{passive:true,capture:true}));
+function pulangCari(){
+  away=false; if(people.ryan) people.ryan.g.visible=true;
+  searchers.forEach(p=>{ p.mood='sadar'; setTimeout(()=>{ if(p.mood==='sadar') p.mood=''; },2500); });
+}
+function mulaiCari(){
+  const butuh=S.tasks.filter(t=>t.status==='butuh'); if(!butuh.length) return;
+  const pref=butuh.map(t=>people[t.agent]).filter(Boolean);
+  const kand=pref.concat(AGENTS.map(a=>people[a.id])).filter((p,i,a)=>a.indexOf(p)===i).filter(bisaIstirahat).slice(0,3);
+  if(!kand.length) return;
+  away=true; searchers=kand; if(people.ryan) people.ryan.g.visible=false;
+  log('sistem','Kantor mencarimu: '+butuh.length+' draf menunggu persetujuan');
+  kand.forEach((p,i)=>{
+    p.onBreak=true; const sp=CARI_SPOT[i];
+    const ke=jalurKeluar(p).concat([{x:-4,z:9.7},{x:7.3,z:9.7},{x:9.4,z:9.7},{x:9.4,z:7.2}]);
+    const steps=[{wait:i*.8}]; ke.forEach(m=>steps.push({move:m})); steps.push({move:{x:sp.x,z:sp.z},face:Math.PI});
+    steps.push({do:()=>{ p.mood='mencarimu'; }},{until:()=>!away},{do:()=>{ p.mood=''; }},{wait:.5+i*.6});
+    ke.slice().reverse().forEach(m=>steps.push({move:m})); steps.push(goHome(p)); steps.push({do:()=>{ p.onBreak=false; searchers=searchers.filter(x=>x!==p); }});
+    p.jobs.push(steps);
+  });
+}
+function mencariCek(dt){
+  if(!people.sekar) return; mencariT-=dt; if(mencariT>0) return; mencariT=5;
+  if(!away && Date.now()-lastAct>=IDLE_MS) mulaiCari();
+}
+
 let last=performance.now();
 function frame(now){
   const dt=Math.min(.1,(now-last)/1000); last=now;
-  Object.values(people).forEach(p=>stepAgent(p,dt)); jokoPatrol(dt); istirahat(dt); if(clockTex) drawClock();
+  Object.values(people).forEach(p=>stepAgent(p,dt)); jokoPatrol(dt); istirahat(dt); petsStep(dt); mencariCek(dt); if(clockTex) drawClock();
   camZoom+= (zoomT-camZoom)*Math.min(1,dt*8);
   center.x+=(centerT.x-center.x)*Math.min(1,dt*5); center.z+=(centerT.z-center.z)*Math.min(1,dt*5);
   placeCam();
@@ -1260,7 +1337,7 @@ renderAll();
 if(has3D){
   try{
     build3D(); requestAnimationFrame(frame);
-    if(SERVER) srv('getState').then(st=>{ S=Object.assign({seq:1},st); renderAll(); resumeJobs(); })
+    if(SERVER) srv('getState').then(st=>{ S=Object.assign({seq:1},st); const gap=st.lastSeen?Date.now()-Date.parse(st.lastSeen):0, n=(st.tasks||[]).filter(t=>t.status==='butuh').length; if(n&&gap>=3*3600e3) log('sistem','Kantor mencarimu sejak '+new Date(st.lastSeen).toLocaleString('id-ID',{weekday:'long',hour:'2-digit',minute:'2-digit'})+': '+n+' draf menunggu'); renderAll(); resumeJobs(); try{ srv('hadir').catch(()=>{}); pingT=Date.now(); }catch(e){} })
       .catch(err=>{ S.logs.push({t:new Date().toISOString(),a:'sistem',msg:'Gagal memuat data: '+errMsg(err)}); renderAll(); });
     else resumeJobs();
   }
@@ -1271,5 +1348,4 @@ if(has3D){
 })();
 </script>
 
-</body>
-</html>
+</body></html>

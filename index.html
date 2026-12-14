@@ -946,6 +946,7 @@ function openTask(id){
     '<h2>'+esc(t.perihal)+'</h2>'+
     '<div class="kv"><div><small>Sumber</small><b>'+esc(SUMBER[t.sumber])+'</b></div><div><small>Dari</small><b>'+esc(t.pd)+'</b></div>'+
     '<div><small>Dikerjakan</small><b>'+esc(a.nama)+' · '+esc(TEAMS[a.tim].nama)+'</b></div><div><small>Tenggat</small><b>'+(t.tenggat?tgl(t.tenggat):'—')+'</b></div></div>'+
+    (t.surat&&t.surat.length?'<div class="sec-h"><h2>File surat</h2><span>siap diedit</span></div><div class="refs">'+t.surat.map(x=>'<div class="ref"><span>'+esc(x.nama)+'</span><span style="display:flex;gap:8px"><a href="'+esc(x.url)+'" target="_blank" rel="noopener">Buka</a><a href="'+esc(x.docx)+'" target="_blank" rel="noopener">.docx</a>'+(x.pdf?'<a href="'+esc(x.pdf)+'" target="_blank" rel="noopener">PDF</a>':'')+'</span></div>').join('')+'</div>':(t._galatSurat?'<div class="note">File surat belum terbuat: '+esc(t._galatSurat)+'. Draf tetap tersimpan; coba salin teksnya.</div>':''))+
     (t.analisa&&(t.analisa.permintaan||t.analisa.alasan)?'<div class="note"><b>Hasil bacaan Sekar</b>'+(t.tindak?' · '+esc(t.tindakLabel||TL[t.tindak]||t.tindak):'')+(t.analisa.nomor_surat?'<br>No. surat: '+esc(t.analisa.nomor_surat):'')+(t.analisa.permintaan?'<br>Yang diminta: '+esc(t.analisa.permintaan):'')+(t.analisa.alasan?'<br>Alasan: '+esc(t.analisa.alasan):'')+'</div>':'')+
     (t.file?'<div class="note">Lampiran: <b>'+esc(t.file)+'</b> '+(SERVER?'':'(demo: isi file tidak dibaca)')+'</div>':'')+
     (refs.length?'<div class="sec-h"><h2>Rujukan dari arsip</h2><span>ditemukan Mira</span></div><div class="refs">'+refs.map(({r,d})=>'<div class="ref"><span>'+esc(d.judul)+'<br><small>'+esc(d.jenis)+' · '+d.tahun+'</small></span><span style="display:grid;gap:3px;justify-items:end"><small>'+Math.round(r.skor*100)+'% cocok</small><span class="bar"><i style="width:'+Math.round(r.skor*100)+'%"></i></span></span></div>').join('')+'</div>':'')+
@@ -995,7 +996,11 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-close]') || e.target.id==='modal'){ closeModal(); return; }
   const ap=e.target.closest('[data-approve]'); if(ap){ const t=S.tasks.find(x=>x.id===ap.dataset.approve); const tx=$('#drafTxt'); if(tx) t.draf=tx.value;
     t.status='selesai'; t.disetujui=new Date().toISOString(); save(); log('ryan','menyetujui draf "'+short(t.perihal,40)+'"');
-    if(SERVER) srv('approveTask',t.id,t.draf).then(()=>srv('getState')).then(st=>{ S.arsip=st.arsip; dirty(); }).catch(err=>log('sistem','gagal menyimpan persetujuan: '+errMsg(err)));
+    if(SERVER){
+      $('#sheet').innerHTML='<h2>Draf disetujui</h2><div class="note">Menyiapkan file surat di Google Drive…</div>';
+      srv('approveTask',t.id,t.draf).then(r=>{ t.surat=(r&&r.surat)||[]; t._galatSurat=(r&&r.galat)||''; return srv('getState'); }).then(st=>{ S.arsip=st.arsip; dirty(); openTask(t.id); })
+        .catch(err=>{ log('sistem','gagal menyimpan persetujuan: '+errMsg(err)); closeModal(); });
+      dirty(); return; }
     closeModal(); dirty(); return; }
   const rv=e.target.closest('[data-revise]'); if(rv){ const t=S.tasks.find(x=>x.id===rv.dataset.revise); const note=$('#revNote').value.trim();
     if(!note){ $('#revNote').focus(); $('#revNote').placeholder='Isi dulu catatannya, biar agent tahu apa yang diubah'; return; }

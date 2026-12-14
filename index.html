@@ -1133,7 +1133,7 @@ function openTask(id){
   const t=S.tasks.find(x=>x.id===id); if(!t) return; const a=AG[t.agent];
   const refs=(t.rujukan||[]).map(r=>({r,d:S.arsip.find(x=>x.id===r.id)})).filter(x=>x.d);
   const sheet=$('#sheet');
-  sheet.innerHTML='<div class="tagrow"><span class="st-pill s-'+t.status+'">'+STATUS[t.status]+'</span><span class="chip">'+t.id+'</span>'+(t.contoh?'<span class="contoh">contoh</span>':'')+'</div>'+
+  sheet.innerHTML='<div class="tagrow"><span class="st-pill s-'+t.status+'">'+STATUS[t.status]+'</span><span class="chip">'+t.id+'</span>'+(SERVER&&t.bentuk?'<span class="chip">'+esc(((S.bentuk||[]).find(b=>b.id===t.bentuk)||{}).nama||t.bentuk)+'</span>':'')+(t.contoh?'<span class="contoh">contoh</span>':'')+'</div>'+
     '<h2>'+esc(t.perihal)+'</h2>'+
     '<div class="kv"><div><small>Sumber</small><b>'+esc(SUMBER[t.sumber])+'</b></div><div><small>Dari</small><b>'+esc(t.pd)+'</b></div>'+
     '<div><small>Dikerjakan</small><b>'+esc(a.nama)+' · '+esc(TEAMS[a.tim].nama)+'</b></div><div><small>Tenggat</small><b>'+(t.tenggat?tgl(t.tenggat):'—')+'</b></div></div>'+
@@ -1147,6 +1147,7 @@ function openTask(id){
     (t.revisi.length?'<div class="hist">'+t.revisi.map((r,i)=>'<span>Revisi '+(i+1)+' · '+jam(r.t)+': '+esc(r.catatan)+'</span>').join('')+'</div>':'')+
     (t.status==='butuh'
       ? '<label class="fld"><span>Catatan revisi (kalau mau dikembalikan)</span><input id="revNote" placeholder="mis. tambahkan jadwal pendampingan minggu depan"></label>'+
+        (SERVER&&(S.bentuk||[]).length>1?'<label class="fld"><span>Bentuk surat</span><span style="display:flex;gap:8px"><select id="bentukSel" style="flex:1">'+S.bentuk.map(b=>'<option value="'+esc(b.id)+'"'+(b.id===(t.bentuk||'surat')?' selected':'')+'>'+esc(b.nama)+'</option>').join('')+'</select><button class="btn" data-bentuk="'+t.id+'">Ganti &amp; susun ulang</button></span></label>':'')+
         '<div class="actions"><button class="btn ok" data-approve="'+t.id+'">Setujui</button><button class="btn" data-revise="'+t.id+'">Kembalikan untuk revisi</button><span class="sp"></span><button class="btn ghost" data-copy>Salin teks</button><button class="btn ghost" data-close>Tutup</button></div>'
       : '<div class="actions">'+(t.draf?'<button class="btn ghost" data-copy>Salin teks</button>':'')+'<span class="sp"></span><button class="btn danger" data-del="'+t.id+'">Hapus</button><button class="btn" data-close>Tutup</button></div>');
   $('#modal').hidden=false;
@@ -1192,6 +1193,11 @@ document.addEventListener('click',e=>{
       srv('approveTask',t.id,t.draf).then(r=>{ t.surat=(r&&r.surat)||[]; t._galatSurat=(r&&r.galat)||''; return srv('getState'); }).then(st=>{ S.arsip=st.arsip; dirty(); openTask(t.id); })
         .catch(err=>{ log('sistem','gagal menyimpan persetujuan: '+errMsg(err)); closeModal(); });
       dirty(); return; }
+    closeModal(); dirty(); return; }
+  const bg=e.target.closest('[data-bentuk]'); if(bg){ const t=S.tasks.find(x=>x.id===bg.dataset.bentuk); const b=$('#bentukSel').value; if(!t||!b||b===(t.bentuk||'surat')) return;
+    const tx=$('#drafTxt'); if(tx) t.draf=tx.value; const nm=((S.bentuk||[]).find(x=>x.id===b)||{}).nama||b; t.bentuk=b; t.revisi.push({t:new Date().toISOString(),catatan:'Ubah bentuk menjadi '+nm}); t.status='revisi';
+    log('ryan','mengganti bentuk surat menjadi '+nm+', draf disusun ulang oleh '+AG[t.agent].nama);
+    srv('ubahBentuk',t.id,b,'',t.draf).then(()=>jobWork(t,true)).catch(err=>log('sistem','gagal mengganti bentuk: '+errMsg(err)));
     closeModal(); dirty(); return; }
   const rv=e.target.closest('[data-revise]'); if(rv){ const t=S.tasks.find(x=>x.id===rv.dataset.revise); const note=$('#revNote').value.trim();
     if(!note){ $('#revNote').focus(); $('#revNote').placeholder='Isi dulu catatannya, biar agent tahu apa yang diubah'; return; }

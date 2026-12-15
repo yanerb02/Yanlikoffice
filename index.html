@@ -260,6 +260,8 @@ tr:last-child td{border-bottom:0}
         <button id="zIn" aria-label="Perbesar">+</button>
         <button id="zOut" aria-label="Perkecil">−</button>
         <button id="camReset">Reset kamera</button>
+        <button id="musikBtn" aria-pressed="false" aria-label="Musik latar">♪ Musik</button>
+        <input id="musikVol" type="range" min="0" max="100" value="45" aria-label="Volume musik" style="width:70px;accent-color:var(--brand,#0F6B5C)">
       </div>
     </section>
 
@@ -1329,6 +1331,72 @@ try{
     icons:[{src:png,sizes:'512x512',type:'image/png',purpose:'any maskable'}]};
   const ml=document.createElement('link'); ml.rel='manifest'; ml.href='data:application/manifest+json,'+encodeURIComponent(JSON.stringify(man)); document.head.appendChild(ml);
 }catch(e){}
+
+
+/* ============ MUSIK LATAR (dibuat langsung di perangkat: lo-fi santai, tanpa file, bebas hak cipta) ============ */
+const Musik=(function(){
+  let ctx=null, master=null, lp=null, timer=null, on=false, step=0, nextT=0, noiseBuf=null;
+  const BPM=74, S16=60/BPM/4;
+  const midi=n=>440*Math.pow(2,(n-69)/12);
+  const CHORDS=[[48,55,59,64,67],[45,52,55,60,64],[50,57,60,65,69],[43,50,53,59,62]]; // Cmaj7, Am7, Dm7, G7
+  const SKALA=[72,74,76,79,81,84,79,76];
+  function ensure(){
+    if(ctx) return;
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    master=ctx.createGain(); master.gain.value=0;
+    lp=ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=2400; lp.Q.value=.4;
+    const comp=ctx.createDynamicsCompressor(); lp.connect(comp); comp.connect(master); master.connect(ctx.destination);
+    noiseBuf=ctx.createBuffer(1,ctx.sampleRate*1,ctx.sampleRate); const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  }
+  function nada(f,t,dur,vol,tipe,dest){
+    const o=ctx.createOscillator(), g=ctx.createGain(); o.type=tipe||'sine'; o.frequency.value=f; o.detune.value=(Math.random()-.5)*8;
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+.012); g.gain.exponentialRampToValueAtTime(.0008,t+dur);
+    o.connect(g); g.connect(dest||lp); o.start(t); o.stop(t+dur+.05);
+  }
+  function derau(t,dur,vol,freq,tipe){
+    const src=ctx.createBufferSource(); src.buffer=noiseBuf; const f=ctx.createBiquadFilter(); f.type=tipe||'highpass'; f.frequency.value=freq;
+    const g=ctx.createGain(); g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0008,t+dur);
+    src.connect(f); f.connect(g); g.connect(lp); src.start(t,Math.random()*.5); src.stop(t+dur+.02);
+  }
+  function kick(t){ const o=ctx.createOscillator(), g=ctx.createGain(); o.frequency.setValueAtTime(120,t); o.frequency.exponentialRampToValueAtTime(42,t+.12);
+    g.gain.setValueAtTime(.55,t); g.gain.exponentialRampToValueAtTime(.001,t+.22); o.connect(g); g.connect(lp); o.start(t); o.stop(t+.25); }
+  function jadwal(i,t){
+    const bar=Math.floor(i/16)%4, k=i%16, ch=CHORDS[bar];
+    const ayun=(k%2===1)?S16*.28:0, tt=t+ayun;
+    if(k===0){ ch.slice(1).forEach((n,j)=>nada(midi(n),t+j*.012,S16*14,.05,'triangle')); nada(midi(ch[0]-12),t,S16*7,.16,'sine'); }
+    if(k===10){ nada(midi(ch[0]-12),t,S16*5,.11,'sine'); }
+    if(k===0||k===7||k===10) kick(t);
+    if(k===4||k===12) derau(t,.16,.16,1500,'bandpass');
+    if(k%2===0) derau(tt,.04,k%4===2?.06:.03,7000,'highpass');
+    if([0,3,6,8,11,14].includes(k) && Math.random()<.42){ const n=SKALA[Math.floor(Math.random()*SKALA.length)]; nada(midi(n),tt,.9,.055,'sine'); nada(midi(n+12),tt,.35,.012,'sine'); }
+    if(Math.random()<.18) derau(t+Math.random()*S16,.006,.05,3000,'highpass');   // desis kaset
+  }
+  function putar(){ while(nextT<ctx.currentTime+.35){ jadwal(step,nextT); nextT+=S16; step++; } }
+  function mulai(){
+    ensure(); if(ctx.state==='suspended') ctx.resume();
+    if(on) return; on=true; step=0; nextT=ctx.currentTime+.1;
+    master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(vol,ctx.currentTime,.4);
+    timer=setInterval(putar,60);
+  }
+  function henti(){
+    if(!on) return; on=false; clearInterval(timer); master.gain.setTargetAtTime(0,ctx.currentTime,.25); setTimeout(()=>{ if(!on&&ctx) ctx.suspend(); },900);
+  }
+  let vol=.45;
+  return { get on(){return on;}, mulai, henti, atur(v){ vol=Math.max(0,Math.min(1,v)); if(master&&on) master.gain.setTargetAtTime(vol,ctx.currentTime,.1); },
+    jeda(h){ if(!ctx||!on) return; if(h) ctx.suspend(); else ctx.resume(); } };
+})();
+(function(){
+  const btn=$('#musikBtn'), vol=$('#musikVol'); if(!btn||!vol) return;
+  const ls={ get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
+  const v0=ls.get('kantorYanlik.musikVol'); if(v0!==null) vol.value=v0; Musik.atur(vol.value/100);
+  const tampil=()=>{ btn.textContent=Musik.on?'♪ Musik: nyala':'♪ Musik'; btn.setAttribute('aria-pressed',String(Musik.on)); btn.style.fontWeight=Musik.on?'700':''; };
+  btn.onclick=()=>{ if(Musik.on){ Musik.henti(); ls.set('kantorYanlik.musik','0'); } else { Musik.mulai(); ls.set('kantorYanlik.musik','1'); } tampil(); };
+  vol.oninput=()=>{ Musik.atur(vol.value/100); ls.set('kantorYanlik.musikVol',vol.value); };
+  document.addEventListener('visibilitychange',()=>Musik.jeda(document.hidden));
+  // browser melarang suara otomatis: kalau terakhir dinyalakan, lanjutkan pada sentuhan pertama
+  if(ls.get('kantorYanlik.musik')==='1'){ const h=e=>{ if(e&&e.target&&e.target.closest&&e.target.closest('#musikBtn,#musikVol')){ removeEventListener('pointerdown',h,true); return; } Musik.mulai(); tampil(); removeEventListener('pointerdown',h,true); }; addEventListener('pointerdown',h,true); }
+  tampil();
+})();
 
 /* ============ MULAI ============ */
 if(SERVER){ S={seq:1,tasks:[],arsip:[],logs:[]}; const sub=document.querySelector('.brand p'); if(sub) sub.textContent='Bagian Organisasi · Setda Kab. Indragiri Hulu'; }

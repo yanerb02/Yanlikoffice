@@ -77,6 +77,9 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 410px;
 .zone{position:absolute;transform:translate(-50%,-50%);font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
   color:#33403E;opacity:.92;white-space:nowrap;background:rgba(255,255,255,.72);padding:2px 8px;border-radius:999px;pointer-events:none}
 .stagebar{position:absolute;left:calc(10px + env(safe-area-inset-left,0px));bottom:10px;display:flex;gap:6px;flex-wrap:wrap}
+.datalist{max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.dl{display:flex;gap:8px;align-items:flex-start;padding:7px 10px;border-bottom:1px solid var(--line);font-size:13px}
+.dl:last-child{border-bottom:0}.dl small{display:block;color:var(--muted);font-size:11px}.dl input{margin-top:3px}
 .stagebar button{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600}
 .stagehint{position:absolute;right:10px;top:10px;font-size:11px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px 8px}
 .agentcard{position:absolute;left:10px;top:10px;width:min(290px,calc(100% - 20px));background:var(--surface);border:1px solid var(--line);
@@ -1156,6 +1159,11 @@ function taskListHTML(){
   if(filt==='aktif') ts=ts.filter(t=>AKTIF.includes(t.status)); else if(filt==='selesai') ts=ts.filter(t=>t.status==='selesai'); else if(filt==='butuh') ts=ts.filter(t=>t.status==='butuh');
   return ts.length? ts.map(taskCard).join('') : '<div class="empty">Belum ada tugas di kategori ini.</div>';
 }
+let bentukPilih='', dataPilih=new Set();
+function bentukOpsi(){ const b=(S.bentuk&&S.bentuk.length)?S.bentuk:[{id:'surat',nama:'Surat dinas'},{id:'surat_edaran',nama:'Surat Edaran'},{id:'laporan',nama:'Laporan'}]; return b.some(x=>x.id==='jawaban')?b:b.concat([{id:'jawaban',nama:'Jawaban singkat'}]); }
+function dataListHTML(q){ q=(q||'').toLowerCase(); const urut=(S.arsip||[]).slice().sort((a,b)=>(b.jenis==='Data')-(a.jenis==='Data')||(b.jenis==='Laporan')-(a.jenis==='Laporan'));
+  const hasil=urut.filter(a=>!q||(a.judul||'').toLowerCase().includes(q)).slice(0,40);
+  return hasil.length? hasil.map(a=>'<label class="dl"><input type="checkbox" data-d="'+esc(a.id)+'"'+(dataPilih.has(a.id)?' checked':'')+'><span><b>'+esc(a.judul)+'</b><small>'+esc(a.jenis)+(a.tahun?' · '+a.tahun:'')+'</small></span></label>').join('') : '<div class="empty">Tidak ada dokumen di arsip.</div>'; }
 function viewTugas(){
   return '<form class="newtask" id="fNew" autocomplete="off">'+
     '<div class="sec-h"><h2>Inbox satu pintu</h2><span>dari mana pun asalnya</span></div>'+
@@ -1164,6 +1172,9 @@ function viewTugas(){
     '<label class="fld"><span>Tenggat (opsional)</span><input id="fTenggat" type="date"></label></div>'+
     '<datalist id="pdList">'+PD_LIST.map(p=>'<option value="'+esc(p)+'">').join('')+'</datalist>'+
     '<label class="fld"><span>Perihal / isi singkat</span><textarea id="fPerihal" placeholder="Tulis seadanya, atau tempel isi chat WA. Kalau melampirkan surat (PDF/foto), boleh dikosongkan: Sekar membacanya dulu."></textarea></label>'+
+    '<label class="fld"><span>Bentuk keluaran</span><select id="fBentuk"><option value="">Otomatis (agent menentukan)</option>'+bentukOpsi().map(b=>'<option value="'+esc(b.id)+'"'+(b.id===bentukPilih?' selected':'')+'>'+esc(b.nama)+'</option>').join('')+'</select></label>'+
+    '<details class="add" id="fData"><summary>Data dari Arsip <span class="chip" id="fDataN">'+dataPilih.size+' dipilih</span></summary><input id="fDataQ" placeholder="cari judul dokumen arsip…" style="margin:6px 0"><div id="fDataList" class="datalist"></div>'+
+    '<div class="note" style="padding:6px 10px">Unggah dulu datanya lewat menu Arsip (jenis "Data": PDF, foto, CSV, atau tempel teks). Agent memakai dokumen yang dipilih sebagai dasar utama penyusunan.</div></details>'+
     '<label class="fld" id="fFileWrap"><span>Lampiran surat (opsional)</span><input id="fFile" type="file" accept=".pdf,image/*,.doc,.docx"></label>'+
     '<div class="route" id="fRoute">Ketik perihal, nanti terlihat ke siapa diteruskan.</div>'+
     '<div class="actions"><button class="btn primary" type="submit">Masukkan ke inbox</button><span class="sp"></span><span class="note" style="padding:4px 8px">Sekar yang memilah</span></div>'+
@@ -1173,6 +1184,10 @@ function viewTugas(){
 }
 function bindForm(){
   const f=$('#fNew'), per=$('#fPerihal'), route=$('#fRoute');
+  const dl=$('#fDataList'); dl.innerHTML=dataListHTML('');
+  $('#fDataQ').addEventListener('input',e=>{ dl.innerHTML=dataListHTML(e.target.value); });
+  dl.addEventListener('change',e=>{ const id=e.target.dataset.d; if(!id) return; if(e.target.checked){ if(dataPilih.size>=6){ e.target.checked=false; route.textContent='Maksimal 6 dokumen data per tugas.'; return; } dataPilih.add(id); } else dataPilih.delete(id); $('#fDataN').textContent=dataPilih.size+' dipilih'; });
+  $('#fBentuk').addEventListener('change',e=>{ bentukPilih=e.target.value; });
   const upd=()=>{ const v=per.value.trim(); if($('#fFile').files[0]&&$('#sb-surat').checked&&!v){ route.textContent='Sekar akan membaca suratnya dulu, lalu memilih jenis tindak lanjut dan timnya.'; return; } if(!v){ route.textContent='Ketik perihal, atau lampirkan surat supaya Sekar membacanya dulu.'; return; }
     const d=deteksi(v); const a=AG[d.agent]; route.innerHTML='Akan diteruskan ke <span class="sw" style="background:'+TEAMS[a.tim].warna+'"></span><b>'+esc(a.nama)+'</b> · '+esc(TEAMS[a.tim].nama); };
   per.addEventListener('input',upd); $('#fFile').addEventListener('change',upd);
@@ -1184,8 +1199,8 @@ function bindForm(){
     if(!perihal) perihal='Surat masuk: '+file.name;
     if(SERVER){
       const btn=f.querySelector('button[type=submit]'); btn.disabled=true; route.textContent='Mengirim…';
-      const kirim=fo=>srv('addTask',{sumber,pd,perihal,tenggat:$('#fTenggat').value,file:fo}).then(t=>{
-        S.tasks.unshift(t); if(bacaFile&&t.status!=='dibaca') t.status='dibaca'; jobRoute(t); f.reset(); $('#fFileWrap').hidden=false; route.textContent=bacaFile?'Masuk. Sekar membaca suratnya dulu.':'Masuk. Lihat Sekar mengantar ke timnya.'; btn.disabled=false; filt='semua'; dirty();
+      const kirim=fo=>srv('addTask',{sumber,pd,perihal,tenggat:$('#fTenggat').value,file:fo,bentuk:bentukPilih,data_arsip:[...dataPilih]}).then(t=>{
+        dataPilih.clear(); bentukPilih=''; S.tasks.unshift(t); if(bacaFile&&t.status!=='dibaca') t.status='dibaca'; jobRoute(t); f.reset(); $('#fFileWrap').hidden=false; route.textContent=bacaFile?'Masuk. Sekar membaca suratnya dulu.':'Masuk. Lihat Sekar mengantar ke timnya.'; btn.disabled=false; filt='semua'; dirty();
       }).catch(e=>{ route.textContent='Gagal mengirim: '+errMsg(e); btn.disabled=false; });
       if(file){
         if(file.size>20*1024*1024){ route.textContent='Lampiran terlalu besar, maksimal 20 MB.'; btn.disabled=false; return; }
@@ -1240,10 +1255,10 @@ function viewArsip(){
   '<div class="note">Mira mencari di sini setiap ada tugas. Di prototipe pencocokannya pakai kata kunci + tag. Di versi asli pakai <b>embedding</b>, jadi surat yang maknanya mirip tetap ketemu walau kata-katanya beda.</div>'+
   '<input class="search" id="aq" placeholder="Cari judul, isi, atau tag…" value="'+esc(arsipQ)+'">'+
   '<details class="add"'+(arsipOpen?' open':'')+' id="addBox"><summary>Tambah dokumen ke arsip</summary><form id="fArsip" autocomplete="off">'+
-    '<label class="fld"><span>Unggah PDF / foto surat (opsional)</span><input id="aFile" type="file" accept=".pdf,image/*"></label>'+
+    '<label class="fld"><span>Unggah PDF / foto / CSV / teks (opsional)</span><input id="aFile" type="file" accept=".pdf,image/*,.csv,.txt"></label>'+
     '<div class="note" style="padding:7px 10px">Kalau ada file, kolom lain boleh dikosongkan. Mira membaca isinya dengan AI lalu mengisi judul, ringkasan, tahun, PD, topik, dan teks lengkap.</div>'+
     '<label class="fld"><span>Judul</span><input id="aJudul" placeholder="kosongkan kalau ada file"></label>'+
-    '<div class="row2"><label class="fld"><span>Jenis</span><select id="aJenis"><option>Surat balasan</option><option>Surat masuk</option><option>Aturan</option><option>Laporan</option></select></label>'+
+    '<div class="row2"><label class="fld"><span>Jenis</span><select id="aJenis"><option>Surat balasan</option><option>Surat masuk</option><option>Aturan</option><option>Laporan</option><option>Data</option></select></label>'+
     '<label class="fld"><span>Tahun</span><input id="aTahun" type="number" placeholder="otomatis"></label></div>'+
     '<label class="fld"><span>Topik</span><select id="aTag"><option value="otomatis">Otomatis (ditentukan AI)</option>'+['sop','probis','tnd','regulasi','skm','fkp','evaluasi','sp','pakaian','umum'].map(t=>'<option>'+t+'</option>').join('')+'</select></label>'+
     '<label class="fld"><span>Ringkasan (opsional)</span><textarea id="aRingkas" style="min-height:48px"></textarea></label>'+
@@ -1284,7 +1299,7 @@ function bindArsip(){
       }).catch(err=>{ btn.disabled=false; say('Gagal menyimpan: '+errMsg(err)); log('sistem','gagal mengarsipkan: '+errMsg(err)); });
     if(file){
       if(file.size>15*1024*1024){ msg.textContent='File terlalu besar, maksimal 15 MB.'; btn.disabled=false; return; }
-      const rd=new FileReader(); rd.onload=()=>run({name:file.name,mime:file.type||'application/pdf',data:String(rd.result).split(',')[1]}); rd.readAsDataURL(file);
+      const rd=new FileReader(); rd.onload=()=>run({name:file.name,mime:file.type||(/\.csv$/i.test(file.name)?'text/csv':/\.txt$/i.test(file.name)?'text/plain':'application/pdf'),data:String(rd.result).split(',')[1]}); rd.readAsDataURL(file);
     } else run(null);
   });
 }
